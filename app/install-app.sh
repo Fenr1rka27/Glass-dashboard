@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 
 share="$HOME/.local/share/glass-widgets-app"
 mkdir -p "$share/qml" "$share/common" "$HOME/.local/bin" "$HOME/.local/share/applications"
-cp glass_widgets.py "$share/"
+cp glass_widgets.py terminal_style.py "$share/"
 cp qml/*.qml "$share/qml/"
 cp common/* "$share/common/"
 printf '{"repo": "Fenr1rka27/Glass-dashboard", "branch": "main"}\n' > "$share/source.json"

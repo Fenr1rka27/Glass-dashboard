@@ -37,6 +37,20 @@ Animation settings are stored in `~/.config/glass-widgets/animations.json`. Widg
 
 They live in `kwin-effects/` as plain JavaScript KWin effects.
 
+## Glass Konsole
+
+One command gives Konsole the glass look: see-through blurred background,
+colours from your theme, no menubar or toolbars, rounded glass tabs, a
+Starship prompt and fastfetch with a pixel-art logo (drawn with text blocks,
+so it needs no image support).
+
+```sh
+sudo pacman -S --needed starship fastfetch ttf-jetbrains-mono-nerd
+glass-widgets --setup-terminal          # add --no-pixel for the plain text logo
+```
+
+Fine-tune it on the app's **Terminal** page. Files it replaces are kept as `*.bak-glass`.
+
 ## Themes
 
 Every widget has a **Theme** tab:
