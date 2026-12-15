@@ -31,7 +31,7 @@ Item {
             yScale: card.liftScale
         }
     ]
-    readonly property real liftScale: hover.hovered && pal.on("cardHover") ? 1.012 : 1
+    property real liftScale: hover.hovered && pal.on("cardHover") ? 1.012 : 1
     Behavior on liftScale { NumberAnimation { duration: pal.dur(220); easing.type: Easing.OutCubic } }
     HoverHandler { id: hover }
     Component.onCompleted: if (introProgress < 1) introAnim.start()
