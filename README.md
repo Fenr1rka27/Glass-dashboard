@@ -21,8 +21,8 @@ The GPU stats need the NVIDIA driver (`nvidia-smi`). Without it they show a dash
 ## Install
 
 ```bash
-git clone https://github.com/<your-username>/glass-dashboard.git
-cd glass-dashboard
+git clone https://github.com/Fenr1rka27/Glass-dashboard.git
+cd Glass-dashboard
 ./install.sh
 ```
 
