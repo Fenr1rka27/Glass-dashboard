@@ -8,7 +8,7 @@ ConfigModel {
         source: "configGeneral.qml"
     }
     ConfigCategory {
-        name: "Appearance"
+        name: "Theme"
         icon: "preferences-desktop-color"
         source: "configAppearance.qml"
     }

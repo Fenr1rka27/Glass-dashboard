@@ -8,7 +8,6 @@ KCM.SimpleKCM {
     property alias cfg_iconSize: iconSize.value
     property alias cfg_magnification: magnification.value
     property alias cfg_magnifyRange: magnifyRange.value
-    property alias cfg_springy: springy.checked
     property alias cfg_showLauncher: showLauncher.checked
     property alias cfg_launcherIcon: launcherIcon.text
     property alias cfg_launcherAction: launcherAction.currentIndex
@@ -37,7 +36,7 @@ KCM.SimpleKCM {
             QQC2.Slider { id: magnifyRange; from: 0; to: 4.0; stepSize: 0.5 }
             QQC2.Label { text: magnifyRange.value <= 0 ? i18n("only the hovered icon") : i18n("%1 icons wide", magnifyRange.value) }
         }
-        QQC2.CheckBox { id: springy; text: i18n("Springy animation") }
+        QQC2.Label { text: i18n("Animations (spring, bounce, wiggle…) are set in the Glass Settings app."); opacity: 0.7; font: Kirigami.Theme.smallFont }
         RowLayout {
             Kirigami.FormData.label: i18n("Icon spacing:")
             QQC2.Slider { id: iconSpacing; from: 5; to: 70; stepSize: 1 }

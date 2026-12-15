@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Glass Settings
+GenericName=Widget settings
+Comment=Theme, animations and settings for the Glass and Icy widgets
+Exec=glass-settings
+Icon=preferences-desktop-theme-global
+Categories=Settings;DesktopSettings;Qt;KDE;
+Keywords=widgets;theme;dock;icy;glass;animations;
+StartupWMClass=glass-settings

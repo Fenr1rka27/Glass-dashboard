@@ -23,9 +23,9 @@ Item {
         color: btn.primary ? pal.primary : (mouse.containsMouse ? pal.chipHover : pal.chip)
         border.width: btn.primary ? 0 : 1
         border.color: pal.chipBorder
-        scale: mouse.pressed ? 0.94 : 1
-        Behavior on scale { NumberAnimation { duration: 90 } }
-        Behavior on color { ColorAnimation { duration: 120 } }
+        scale: mouse.pressed && pal.on("buttonPress") ? 0.9 : 1
+        Behavior on scale { NumberAnimation { duration: pal.dur(mouse.pressed ? 90 : 260); easing.type: Easing.OutBack } }
+        Behavior on color { ColorAnimation { duration: pal.dur(120) } }
     }
 
     RowLayout {

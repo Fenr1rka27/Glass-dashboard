@@ -43,37 +43,44 @@ Item {
     readonly property real targetScale: 1 + (dock.maxScale - 1) * proximity
 
     property real iconScale: targetScale
+    readonly property var anim: dock.style.anim
     Behavior on iconScale {
-        enabled: dock.springy
-        SpringAnimation { spring: 5; damping: 0.32; epsilon: 0.002 }
+        enabled: slot.anim.enabled
+        // without "springy" it is a critically damped (no wobble) spring
+        SpringAnimation {
+            spring: (slot.anim.dockSpring ? slot.anim.dockStiffness : 8) * slot.anim.speed
+            damping: slot.anim.dockSpring ? slot.anim.dockDamping : 1.0
+            epsilon: 0.002
+        }
     }
 
-    property real pressScale: mouse.pressed ? 0.86 : 1
-    Behavior on pressScale { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
+    property real pressScale: mouse.pressed && slot.anim.enabled ? slot.anim.dockSquish : 1
+    Behavior on pressScale { NumberAnimation { duration: dock.style.dur(140); easing.type: Easing.OutBack } }
 
     property real bounceY: 0
     property real wiggle: 0
 
     // --- animations -------------------------------------------------------
     function bounce(times) {
-        bounceAnim.loops = times || 2;
+        if (!dock.style.on("dockBounce")) return;
+        bounceAnim.loops = Math.max(1, Math.min(times || 2, slot.anim.dockBounceCount));
         bounceAnim.restart();
     }
 
     SequentialAnimation {
         id: bounceAnim
-        NumberAnimation { target: slot; property: "bounceY"; to: dock.iconSize * 0.5; duration: 230; easing.type: Easing.OutQuad }
-        NumberAnimation { target: slot; property: "bounceY"; to: 0; duration: 420; easing.type: Easing.OutBounce }
+        NumberAnimation { target: slot; property: "bounceY"; to: dock.iconSize * slot.anim.dockBounceHeight; duration: dock.style.dur(230); easing.type: Easing.OutQuad }
+        NumberAnimation { target: slot; property: "bounceY"; to: 0; duration: dock.style.dur(420); easing.type: Easing.OutBounce }
     }
 
     SequentialAnimation {
-        running: slot.attention
+        running: slot.attention && dock.style.on("dockWiggle")
         loops: Animation.Infinite
         onStopped: slot.wiggle = 0
-        NumberAnimation { target: slot; property: "wiggle"; to: 9;  duration: 70 }
-        NumberAnimation { target: slot; property: "wiggle"; to: -9; duration: 140 }
-        NumberAnimation { target: slot; property: "wiggle"; to: 6;  duration: 120 }
-        NumberAnimation { target: slot; property: "wiggle"; to: 0;  duration: 90 }
+        NumberAnimation { target: slot; property: "wiggle"; to: 9;  duration: dock.style.dur(70) }
+        NumberAnimation { target: slot; property: "wiggle"; to: -9; duration: dock.style.dur(140) }
+        NumberAnimation { target: slot; property: "wiggle"; to: 6;  duration: dock.style.dur(120) }
+        NumberAnimation { target: slot; property: "wiggle"; to: 0;  duration: dock.style.dur(90) }
         PauseAnimation { duration: 1400 }
     }
 
@@ -89,7 +96,7 @@ Item {
         anchors.bottomMargin: dock.pad - 5 + slot.bounceY
         color: dock.accent
         opacity: mouse.containsMouse ? 0.18 : (slot.active ? 0.10 : 0)
-        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Behavior on opacity { NumberAnimation { duration: dock.style.dur(200) } }
     }
 
     Kirigami.Icon {
@@ -133,8 +140,8 @@ Item {
                 radius: 2.5
                 color: dock.ink
                 opacity: slot.active ? 0.95 : (slot.minimized ? 0.3 : 0.65)
-                Behavior on opacity { NumberAnimation { duration: 200 } }
-                Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutBack } }
+                Behavior on opacity { NumberAnimation { duration: dock.style.dur(200) } }
+                Behavior on width { NumberAnimation { duration: dock.style.dur(260); easing.type: Easing.OutBack } }
             }
         }
     }
@@ -150,8 +157,8 @@ Item {
         width: slot.active ? dock.iconSize * 0.8 : dock.iconSize * 0.35
         color: slot.active ? dock.accent : dock.ink
         opacity: slot.minimized ? 0.3 : 0.85
-        Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-        Behavior on color { ColorAnimation { duration: 200 } }
+        Behavior on width { NumberAnimation { duration: dock.style.dur(260); easing.type: Easing.OutCubic } }
+        Behavior on color { ColorAnimation { duration: dock.style.dur(200) } }
     }
 
     PlasmaCore.ToolTipArea {

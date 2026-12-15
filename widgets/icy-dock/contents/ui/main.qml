@@ -135,7 +135,7 @@ PlasmoidItem {
         // grow only as far as the panel's height allows (no clipping)
         readonly property real maxScale: Math.max(1, Math.min(root.cfg.magnification, (height - pad * 0.6) / iconSize))
         readonly property real magnifyRange: root.cfg.magnifyRange
-        readonly property bool springy: root.cfg.springy
+        property Item style: pal
 
         readonly property bool hovering: hover.hovered
         readonly property real pointerX: hover.point.position.x
@@ -148,7 +148,7 @@ PlasmoidItem {
 
         readonly property real contentWidth: row.implicitWidth + pad * 2
         property real animatedWidth: contentWidth
-        Behavior on animatedWidth { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
+        Behavior on animatedWidth { enabled: pal.on("dockResize"); NumberAnimation { duration: pal.dur(320); easing.type: Easing.OutCubic } }
 
         Layout.minimumWidth: animatedWidth
         Layout.preferredWidth: animatedWidth
@@ -231,19 +231,22 @@ PlasmoidItem {
                 model: tasksModel
 
                 add: Transition {
+                    enabled: pal.on("dockPop")
                     ParallelAnimation {
-                        NumberAnimation { property: "scale"; from: 0.2; to: 1; duration: 380; easing.type: Easing.OutBack }
-                        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 240 }
+                        NumberAnimation { property: "scale"; from: 0.2; to: 1; duration: pal.dur(380); easing.type: Easing.OutBack }
+                        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: pal.dur(240) }
                     }
                 }
                 remove: Transition {
+                    enabled: pal.on("dockPop")
                     ParallelAnimation {
-                        NumberAnimation { property: "scale"; to: 0.2; duration: 220; easing.type: Easing.InCubic }
-                        NumberAnimation { property: "opacity"; to: 0; duration: 220 }
+                        NumberAnimation { property: "scale"; to: 0.2; duration: pal.dur(220); easing.type: Easing.InCubic }
+                        NumberAnimation { property: "opacity"; to: 0; duration: pal.dur(220) }
                     }
                 }
                 displaced: Transition {
-                    NumberAnimation { properties: "x"; duration: 300; easing.type: Easing.OutCubic }
+                    enabled: pal.anim.enabled
+                    NumberAnimation { properties: "x"; duration: pal.dur(300); easing.type: Easing.OutCubic }
                 }
 
                 delegate: DockIcon {
@@ -309,6 +312,8 @@ PlasmoidItem {
                 bottomPad: dockRoot.pad
                 pillHeight: dockRoot.pillHeight - 2 * dockRoot.pad
                 ink: dockRoot.ink
+                flip: pal.on("clockFlip")
+                durationScale: pal.anim.enabled ? 1 / pal.anim.speed : 0
             }
         }
     }

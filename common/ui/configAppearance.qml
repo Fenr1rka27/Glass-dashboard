@@ -26,6 +26,9 @@ KCM.SimpleKCM {
     property var work: Themes.preset("icy")
     property bool showAdvanced: false
     property string status: ""
+    // set by the Glass Settings app: edits the shared theme only, saved via `writer`
+    property bool globalMode: false
+    property var writer: null
 
     readonly property var fontList: ["System default"].concat(Qt.fontFamilies())
 
@@ -65,7 +68,7 @@ KCM.SimpleKCM {
     Timer {
         id: writeTimer
         interval: 350
-        onTriggered: exec.connectSource(Themes.writeSharedCommand(page.work))
+        onTriggered: page.writer ? page.writer(Themes.toJson(page.work)) : exec.connectSource(Themes.writeSharedCommand(page.work))
     }
 
     // hidden helper for "copy to clipboard"
@@ -276,6 +279,7 @@ KCM.SimpleKCM {
             Layout.fillWidth: true
 
             QQC2.ComboBox {
+                visible: !page.globalMode
                 Kirigami.FormData.label: "Applies to:"
                 model: ["All widgets (shared theme)", "This widget only"]
                 Binding on currentIndex { value: page.cfg_themeSource }
@@ -387,15 +391,16 @@ KCM.SimpleKCM {
                 opacity: 0.75
             }
 
-            Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "This widget" }
+            Item { visible: !page.globalMode; Kirigami.FormData.isSection: true; Kirigami.FormData.label: "This widget" }
 
             RowLayout {
+                visible: !page.globalMode
                 Kirigami.FormData.label: "Size:"
                 QQC2.Slider { id: uiScale; Layout.preferredWidth: Kirigami.Units.gridUnit * 11; from: 60; to: 200; stepSize: 5 }
                 QQC2.Label { text: Math.round(uiScale.value) + "%" }
             }
-            QQC2.CheckBox { id: showSheen; Kirigami.FormData.label: "Effects:"; text: "Shine and glow" }
-            QQC2.CheckBox { id: showShadow; text: "Drop shadow" }
+            QQC2.CheckBox { id: showSheen; visible: !page.globalMode; Kirigami.FormData.label: "Effects:"; text: "Shine and glow" }
+            QQC2.CheckBox { id: showShadow; visible: !page.globalMode; text: "Drop shadow" }
         }
     }
 }

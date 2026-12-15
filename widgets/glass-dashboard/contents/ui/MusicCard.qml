@@ -69,7 +69,7 @@ Item {
             color: btn.primary ? btn.accentColor
                                : (mouse.containsMouse ? btn.hoverColor : "transparent")
             scale: mouse.pressed ? 0.92 : 1
-            Behavior on scale { NumberAnimation { duration: 90 } }
+            Behavior on scale { NumberAnimation { duration: pal.dur(90) } }
         }
         Kirigami.Icon {
             anchors.centerIn: parent
@@ -227,7 +227,7 @@ Item {
                     radius: height / 2
                     color: pal.accent
                     width: parent.width * Math.max(0, Math.min(1, music.trackPosition / Math.max(1, music.trackLength)))
-                    Behavior on width { NumberAnimation { duration: 900 } }
+                    Behavior on width { NumberAnimation { duration: pal.on("smoothBars") ? pal.dur(900) : 0 } }
                 }
                 MouseArea {
                     anchors.fill: parent

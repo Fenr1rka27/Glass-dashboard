@@ -23,6 +23,23 @@ for stage in build/stage/*/; do
     fi
 done
 
+# ---- Glass Settings app -------------------------------------------------
+if [ "$#" -eq 0 ] || [[ " $* " =~ " app " ]]; then
+    share="$HOME/.local/share/glass-settings"
+    mkdir -p "$share/qml" "$share/common" "$HOME/.local/bin" "$HOME/.local/share/applications"
+    cp app/glass_settings.py "$share/"
+    cp app/qml/*.qml "$share/qml/"
+    cp common/ui/*.js common/ui/configAppearance.qml "$share/common/"
+    printf '#!/bin/sh\nexec python3 "%s/glass_settings.py" "$@"\n' "$share" > "$HOME/.local/bin/glass-settings"
+    chmod +x "$HOME/.local/bin/glass-settings"
+    sed "s|^Exec=.*|Exec=$HOME/.local/bin/glass-settings|" app/glass-settings.desktop \
+        > "$HOME/.local/share/applications/glass-settings.desktop"
+    echo "installed Glass Settings app (find it in your app menu)"
+    if ! python3 -c "import PySide6" 2>/dev/null; then
+        echo "  -> it needs PySide6:  sudo pacman -S --needed pyside6"
+    fi
+fi
+
 echo
 echo "Add them via: right-click desktop -> Enter Edit Mode -> Add Widgets (search \"Icy\" or \"Glass\")"
 if [ "$updated" = 1 ]; then

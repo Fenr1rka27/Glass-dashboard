@@ -134,7 +134,7 @@ Item {
                 radius: height / 2
                 width: parent.width * Math.max(0, Math.min(1, tile.value / 100))
                 color: tile.value > 85 ? "#ff6b6b" : tile.accentColor
-                Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
+                Behavior on width { NumberAnimation { duration: pal.on("smoothBars") ? pal.dur(400) : 0; easing.type: Easing.OutCubic } }
             }
         }
     }

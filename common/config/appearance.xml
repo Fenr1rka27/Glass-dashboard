@@ -3,6 +3,8 @@
     <entry name="themeSource" type="Int"><default>0</default></entry>
     <entry name="themeLocal" type="String"><default></default></entry>
     <entry name="themeCache" type="String"><default></default></entry>
+    <!-- copy of ~/.config/glass-widgets/animations.json -->
+    <entry name="animCache" type="String"><default></default></entry>
     <entry name="uiScale" type="Int"><default>100</default></entry>
     <entry name="showShadow" type="Bool"><default>true</default></entry>
     <entry name="showSheen" type="Bool"><default>true</default></entry>

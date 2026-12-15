@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""Glass Settings: one place to configure every Icy / Glass widget.
+
+The UI is QML (Kirigami). This file is the backend:
+  * finds the installed widget packages and their config schemas (main.xml)
+  * asks plasmashell (D-Bus scripting) which widgets are placed and their values
+  * writes changed settings to running widgets live (writeConfig + reloadConfig)
+  * reads/writes the shared files in ~/.config/glass-widgets (theme, animations)
+  * backs up / restores the whole setup to one JSON file
+"""
+import json
+import os
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QUrl, Signal, Slot
+from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
+from PySide6.QtGui import QGuiApplication, QIcon
+from PySide6.QtQml import QQmlApplicationEngine
+
+APP_DIR = Path(__file__).resolve().parent
+SHARED_DIR = Path.home() / ".config" / "glass-widgets"
+PLASMOID_DIRS = [
+    Path.home() / ".local/share/plasma/plasmoids",
+    Path("/usr/share/plasma/plasmoids"),
+]
+KCFG_NS = "{http://www.kde.org/standards/kcfg/1.0}"
+SHARED_FILES = {"theme.json", "animations.json"}
+# keys the widgets manage themselves (caches of the shared files): never shown or restored
+INTERNAL_KEYS = {"themeCache", "animCache"}
+
+
+def is_ours(plugin_id: str) -> bool:
+    return plugin_id.startswith("com.fenr1r.") or plugin_id == "icy.dock"
+
+
+def coerce(kind: str, value):
+    """Turn a value from Plasma (or a backup) into the type the schema says."""
+    if value is None:
+        return None
+    try:
+        if kind == "Bool":
+            return value if isinstance(value, bool) else str(value).lower() in ("true", "1")
+        if kind in ("Int", "UInt"):
+            return int(float(value))
+        if kind == "Double":
+            return float(value)
+        if kind == "StringList":
+            if isinstance(value, list):
+                return [str(v) for v in value]
+            return [v for v in str(value).split(",") if v]
+        if kind == "Color":
+            s = str(value)
+            if "," in s and not s.startswith("#"):   # KConfig "r,g,b"
+                parts = [int(p) for p in s.split(",")[:3]]
+                return "#%02x%02x%02x" % tuple(parts)
+            return s
+        return str(value)
+    except (TypeError, ValueError):
+        return None
+
+
+class Backend(QObject):
+    error = Signal(str)
+    sharedChanged = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self._schemas = {}
+
+    # ---- packages and schemas -------------------------------------------
+    def _packages(self):
+        found = {}
+        for base in PLASMOID_DIRS:
+            if not base.is_dir():
+                continue
+            for d in sorted(base.iterdir()):
+                meta = d / "metadata.json"
+                if not meta.is_file():
+                    continue
+                try:
+                    kp = json.loads(meta.read_text()).get("KPlugin", {})
+                except (OSError, ValueError):
+                    continue
+                pid = kp.get("Id", d.name)
+                if is_ours(pid) and pid not in found:   # user dir wins over /usr
+                    found[pid] = (d, kp)
+        return found
+
+    def _schema(self, plugin_id):
+        if plugin_id in self._schemas:
+            return self._schemas[plugin_id]
+        pkg = self._packages().get(plugin_id)
+        entries = []
+        if pkg:
+            xml = pkg[0] / "contents/config/main.xml"
+            try:
+                root = ET.parse(xml).getroot()
+                for group in root.iter(KCFG_NS + "group"):
+                    for e in group.iter(KCFG_NS + "entry"):
+                        key = e.get("name")
+                        if key in INTERNAL_KEYS:
+                            continue
+                        d = e.find(KCFG_NS + "default")
+                        kind = e.get("type", "String")
+                        default = coerce(kind, (d.text or "") if d is not None else "")
+                        entries.append({"group": group.get("name"), "key": key,
+                                        "type": kind, "default": default})
+            except (OSError, ET.ParseError) as ex:
+                self.error.emit(f"Could not read settings list for {plugin_id}: {ex}")
+        self._schemas[plugin_id] = entries
+        return entries
+
+    @Slot(result="QVariantList")
+    def installed(self):
+        out = []
+        for pid, (path, kp) in sorted(self._packages().items(), key=lambda x: x[1][1].get("Name", "")):
+            cats = []
+            cfg = path / "contents/config/config.qml"
+            if cfg.is_file():
+                import re
+                text = cfg.read_text()
+                for block in re.findall(r"ConfigCategory\s*\{(.*?)\}", text, re.S):
+                    name = re.search(r'name:\s*(?:i18n\()?"([^"]+)"', block)
+                    icon = re.search(r'icon:\s*"([^"]+)"', block)
+                    src = re.search(r'source:\s*"([^"]+)"', block)
+                    if name and src:
+                        cats.append({"name": name.group(1), "icon": icon.group(1) if icon else "configure",
+                                     "source": QUrl.fromLocalFile(str(path / "contents/ui" / src.group(1))).toString()})
+            out.append({"id": pid, "name": kp.get("Name", pid), "icon": kp.get("Icon", "plasma"),
+                        "description": kp.get("Description", ""), "version": kp.get("Version", ""),
+                        "categories": cats})
+        return out
+
+    @Slot(str, result="QVariantList")
+    def schema(self, plugin_id):
+        return self._schema(plugin_id)
+
+    # ---- talking to plasmashell -------------------------------------------
+    def _eval(self, script: str) -> str:
+        iface = QDBusInterface("org.kde.plasmashell", "/PlasmaShell", "org.kde.PlasmaShell",
+                               QDBusConnection.sessionBus())
+        if iface.isValid():
+            reply = iface.call("evaluateScript", script)
+            if reply.type() == QDBusMessage.ReplyMessage:
+                args = reply.arguments()
+                return str(args[0]) if args else ""
+            self.error.emit("Plasma refused the request: " + reply.errorMessage())
+            return ""
+        for tool in ("qdbus6", "qdbus"):   # fallback if QtDBus can't reach the bus
+            try:
+                return subprocess.run([tool, "org.kde.plasmashell", "/PlasmaShell",
+                                       "org.kde.PlasmaShell.evaluateScript", script],
+                                      capture_output=True, text=True, timeout=15).stdout
+            except (OSError, subprocess.TimeoutExpired):
+                continue
+        self.error.emit("Can't reach Plasma (is plasmashell running?)")
+        return ""
+
+    @Slot(result="QVariantList")
+    def instances(self):
+        """Every one of our widgets placed on a desktop or panel, with its current values."""
+        packages = self._packages()
+        keys = {}
+        for pid in packages:
+            groups = {}
+            for e in self._schema(pid):
+                groups.setdefault(e["group"], []).append(e["key"])
+            keys[pid] = groups
+        script = """
+var S = %s;
+var out = [];
+var cs = desktops().concat(panels());
+for (var i = 0; i < cs.length; i++) {
+    var c = cs[i];
+    var ws = c.widgets();
+    for (var j = 0; j < ws.length; j++) {
+        var w = ws[j];
+        var sch = S[w.type];
+        if (!sch) continue;
+        var v = {};
+        for (var g in sch) {
+            w.currentConfigGroup = [g];
+            v[g] = {};
+            for (var k = 0; k < sch[g].length; k++) {
+                var val = w.readConfig(sch[g][k], null);
+                if (val !== null && typeof val === "object" && !Array.isArray(val)) val = String(val);
+                v[g][sch[g][k]] = val;
+            }
+        }
+        w.currentConfigGroup = [];
+        out.push({ id: w.id, type: w.type, containment: c.id,
+                   inPanel: c.type === "org.kde.panel", screen: c.screen, values: v });
+    }
+}
+print(JSON.stringify(out));
+""" % json.dumps(keys)
+        raw = self._eval(script).strip()
+        try:
+            items = json.loads(raw[raw.find("["):]) if "[" in raw else []
+        except ValueError:
+            self.error.emit("Unexpected answer from Plasma while listing widgets.")
+            return []
+        names = {pid: kp.get("Name", pid) for pid, (_, kp) in packages.items()}
+        icons = {pid: kp.get("Icon", "plasma") for pid, (_, kp) in packages.items()}
+        for it in items:
+            schema = {(e["group"], e["key"]): e for e in self._schema(it["type"])}
+            flat = {}
+            for (g, k), e in schema.items():
+                v = coerce(e["type"], it["values"].get(g, {}).get(k))
+                flat[k] = e["default"] if v is None else v
+            it["values"] = flat
+            it["name"] = names.get(it["type"], it["type"])
+            it["icon"] = icons.get(it["type"], "plasma")
+        return items
+
+    @Slot(int, str, "QVariantMap", result=bool)
+    def writeConfig(self, applet_id, plugin_id, changes):
+        """changes = {key: value}; groups come from the schema. Applied live."""
+        if not changes:
+            return True
+        schema = {e["key"]: e for e in self._schema(plugin_id)}
+        by_group = {}
+        for key, value in changes.items():
+            e = schema.get(key)
+            if not e:
+                continue
+            v = coerce(e["type"], value)
+            if v is not None:
+                by_group.setdefault(e["group"], {})[key] = v
+        script = """
+var C = %s;
+var done = false;
+var cs = desktops().concat(panels());
+for (var i = 0; i < cs.length && !done; i++) {
+    var w = cs[i].widgetById(%d);
+    if (!w) continue;
+    for (var g in C) {
+        w.currentConfigGroup = [g];
+        for (var k in C[g]) w.writeConfig(k, C[g][k]);
+    }
+    w.currentConfigGroup = [];
+    w.reloadConfig();
+    done = true;
+}
+print(done ? "ok" : "missing");
+""" % (json.dumps(by_group), int(applet_id))
+        ok = "ok" in self._eval(script)
+        if not ok:
+            self.error.emit("That widget is no longer on the desktop. Refresh the list.")
+        return ok
+
+    @Slot(str, result=bool)
+    def addWidget(self, plugin_id):
+        script = 'var d = desktops(); if (d.length) { d[0].addWidget(%s); print("ok"); }' % json.dumps(plugin_id)
+        return "ok" in self._eval(script)
+
+    @Slot(int)
+    def openInPlasma(self, applet_id):
+        self._eval("""var cs = desktops().concat(panels());
+for (var i = 0; i < cs.length; i++) { var w = cs[i].widgetById(%d); if (w) { w.showConfigurationInterface(); break; } }""" % int(applet_id))
+
+    @Slot()
+    def restartPlasma(self):
+        subprocess.Popen(["systemctl", "--user", "restart", "plasma-plasmashell.service"])
+
+    # ---- shared files -----------------------------------------------------
+    @Slot(str, result=str)
+    def readShared(self, name):
+        if name not in SHARED_FILES:
+            return ""
+        try:
+            return (SHARED_DIR / name).read_text()
+        except OSError:
+            return ""
+
+    @Slot(str, str, result=bool)
+    def writeShared(self, name, text):
+        if name not in SHARED_FILES:
+            return False
+        try:
+            json.loads(text)
+            SHARED_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = SHARED_DIR / (name + ".tmp")
+            tmp.write_text(text)
+            os.replace(tmp, SHARED_DIR / name)
+            self.sharedChanged.emit(name)
+            return True
+        except (OSError, ValueError) as ex:
+            self.error.emit(f"Could not save {name}: {ex}")
+            return False
+
+    @Slot(str, result="QVariantList")
+    def pageKeys(self, url):
+        """cfg_* properties a settings page declares (so we only pass ones it has)."""
+        import re
+        try:
+            text = Path(QUrl(url).toLocalFile()).read_text()
+        except OSError:
+            return []
+        return sorted(set(re.findall(r"property\s+(?:alias|[\w.]+)\s+cfg_(\w+)\s*[:\n]", text)))
+
+    @Slot(result=str)
+    def appCommonUrl(self):
+        """Folder with the shared theme files (themes.js, configAppearance.qml)."""
+        for candidate in (APP_DIR / "common", APP_DIR.parent / "common" / "ui"):
+            if (candidate / "configAppearance.qml").is_file():
+                return QUrl.fromLocalFile(str(candidate)).toString() + "/"
+        return ""
+
+    # ---- backup / restore ---------------------------------------------------
+    @Slot(str, result=str)
+    def backup(self, url):
+        path = QUrl(url).toLocalFile() or url
+        data = {
+            "format": "glass-widgets-backup", "version": 1,
+            "theme": self.readShared("theme.json"),
+            "animations": self.readShared("animations.json"),
+            "widgets": [{"type": w["type"], "id": w["id"], "values": w["values"]} for w in self.instances()],
+        }
+        try:
+            Path(path).write_text(json.dumps(data, indent=2))
+            return f"Saved {len(data['widgets'])} widgets, theme and animations to {path}"
+        except OSError as ex:
+            return f"Could not save: {ex}"
+
+    @Slot(str, result=str)
+    def restore(self, url):
+        path = QUrl(url).toLocalFile() or url
+        try:
+            data = json.loads(Path(path).read_text())
+            assert data.get("format") == "glass-widgets-backup"
+        except (OSError, ValueError, AssertionError):
+            return "That file isn't a Glass Settings backup."
+        for name, key in (("theme.json", "theme"), ("animations.json", "animations")):
+            if data.get(key):
+                self.writeShared(name, data[key])
+        placed = self.instances()
+        used, restored = set(), 0
+        for saved in data.get("widgets", []):
+            # same widget if it still exists, otherwise the next unused one of that type
+            target = next((w for w in placed if w["id"] == saved["id"] and w["type"] == saved["type"]), None) \
+                or next((w for w in placed if w["type"] == saved["type"] and w["id"] not in used), None)
+            if not target:
+                continue
+            used.add(target["id"])
+            values = {k: v for k, v in saved["values"].items() if k not in INTERNAL_KEYS}
+            if self.writeConfig(target["id"], target["type"], values):
+                restored += 1
+        return f"Restored theme, animations and {restored} widget(s)."
+
+
+I18N_JS = r"""(function () {
+    function fmt(s, args, first) {
+        return String(s).replace(/%(\d)/g, function (m, n) {
+            var v = args[first + Number(n) - 1];
+            return v === undefined ? m : v;
+        });
+    }
+    return {
+        i18n: function (s) { return fmt(s, arguments, 1); },
+        i18nc: function (ctx, s) { return fmt(s, arguments, 2); },
+        i18np: function (one, many, n) { return fmt(n == 1 ? one : many, arguments, 2); },
+        i18ncp: function (ctx, one, many, n) { return fmt(n == 1 ? one : many, arguments, 3); }
+    };
+})()"""
+
+
+def ensure_common():
+    """Running from the repo: copy the shared theme files next to the app."""
+    src = APP_DIR.parent / "common" / "ui"
+    dst = APP_DIR / "common"
+    if src.is_dir():
+        dst.mkdir(exist_ok=True)
+        for f in list(src.glob("*.js")) + [src / "configAppearance.qml"]:
+            if f.is_file():
+                (dst / f.name).write_bytes(f.read_bytes())
+
+
+def main():
+    ensure_common()
+    app = QGuiApplication(sys.argv)
+    app.setApplicationName("glass-settings")
+    app.setApplicationDisplayName("Glass Settings")
+    app.setDesktopFileName("glass-settings")
+    app.setWindowIcon(QIcon.fromTheme("preferences-desktop-theme-global"))
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
+
+    engine = QQmlApplicationEngine()
+    # widget settings pages call i18n(); provide a plain version (no translations)
+    funcs = engine.evaluate(I18N_JS)
+    for name in ("i18n", "i18nc", "i18np", "i18ncp"):
+        engine.globalObject().setProperty(name, funcs.property(name))
+
+    backend = Backend()
+    engine.rootContext().setContextProperty("backend", backend)
+    engine.load(QUrl.fromLocalFile(str(APP_DIR / "qml" / "Main.qml")))
+    if not engine.rootObjects():
+        sys.exit(1)
+    sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()

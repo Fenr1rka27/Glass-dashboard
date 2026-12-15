@@ -32,7 +32,7 @@ Item {
             popup.visible = true;
             popup.requestActivate();
             field.forceActiveFocus();
-            intro.restart();
+            if (pal.on("popupSlide")) intro.restart(); else glass.opacity = 1;
         }
     }
 
@@ -65,9 +65,9 @@ Item {
         border.width: 1
         border.color: bar.open ? dock.accent : pal.chipBorder
         scale: hoverArea.pressed ? 0.95 : (hoverArea.containsMouse ? 1.04 : 1)
-        Behavior on color { ColorAnimation { duration: 180 } }
-        Behavior on border.color { ColorAnimation { duration: 180 } }
-        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+        Behavior on color { ColorAnimation { duration: pal.dur(180) } }
+        Behavior on border.color { ColorAnimation { duration: pal.dur(180) } }
+        Behavior on scale { NumberAnimation { duration: pal.dur(180); easing.type: Easing.OutBack } }
 
         RowLayout {
             anchors.fill: parent
@@ -133,8 +133,8 @@ Item {
 
             ParallelAnimation {
                 id: intro
-                NumberAnimation { target: glass; property: "opacity"; from: 0; to: 1; duration: 200 }
-                NumberAnimation { target: lift; property: "y"; from: 18; to: 0; duration: 320; easing.type: Easing.OutCubic }
+                NumberAnimation { target: glass; property: "opacity"; from: 0; to: 1; duration: pal.dur(200) }
+                NumberAnimation { target: lift; property: "y"; from: 18; to: 0; duration: pal.dur(320); easing.type: Easing.OutCubic }
             }
 
             ColumnLayout {

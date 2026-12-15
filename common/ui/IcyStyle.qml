@@ -2,6 +2,7 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasmoid
 import "themes.js" as Themes
+import "anims.js" as Anims
 
 // Shared palette for the Icy widgets. Each file creates its own `IcyStyle { id: pal }`;
 // the widget's root one sets `syncTheme: true` so it follows the shared theme file.
@@ -57,6 +58,13 @@ Item {
     readonly property real shadowOpacity: cfg.showShadow ? theme.shadowOpacity : 0
     readonly property real sheen: cfg.showSheen ? theme.sheen : 0
     readonly property real glow: cfg.showSheen ? theme.glow : 0
+
+    // ---- animations (shared animations.json) -------------------------------
+    readonly property var anim: Anims.parse(cfg.animCache)
+    // duration scaled by the global speed; 0 when animations are off
+    function dur(ms) { return anim.enabled ? Math.round(ms / anim.speed) : 0 }
+    // is a given animation switched on?
+    function on(name) { return anim.enabled && anim[name] === true }
 
     readonly property real scale: Math.max(0.5, cfg.uiScale / 100)
     readonly property real unit: Kirigami.Units.gridUnit * scale

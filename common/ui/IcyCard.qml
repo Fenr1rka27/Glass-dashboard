@@ -19,6 +19,28 @@ Item {
 
     IcyStyle { id: pal }
 
+    // ---- animations: intro (fade + rise) and hover lift --------------------
+    property real introProgress: pal.on("cardIntro") ? 0 : 1
+    opacity: introProgress
+    transform: [
+        Translate { y: (1 - card.introProgress) * pal.unit * 0.8 },
+        Scale {
+            origin.x: card.width / 2
+            origin.y: card.height / 2
+            xScale: card.liftScale
+            yScale: card.liftScale
+        }
+    ]
+    readonly property real liftScale: hover.hovered && pal.on("cardHover") ? 1.012 : 1
+    Behavior on liftScale { NumberAnimation { duration: pal.dur(220); easing.type: Easing.OutCubic } }
+    HoverHandler { id: hover }
+    Component.onCompleted: if (introProgress < 1) introAnim.start()
+    NumberAnimation {
+        id: introAnim
+        target: card; property: "introProgress"; to: 1
+        duration: Math.max(1, pal.dur(520)); easing.type: Easing.OutCubic
+    }
+
     Layout.minimumWidth: pal.unit * 4
     Layout.minimumHeight: pal.unit * 4
     Layout.preferredWidth: pal.unit * preferredW

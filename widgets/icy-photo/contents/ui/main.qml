@@ -117,7 +117,7 @@ PlasmoidItem {
                 asynchronous: true
                 sourceSize: Qt.size(Math.max(512, frame.width * 2), Math.max(512, frame.height * 2))
                 opacity: frame.showA ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 700; easing.type: Easing.InOutQuad } }
+                Behavior on opacity { NumberAnimation { duration: pal.on("crossfade") ? pal.dur(700) : 0; easing.type: Easing.InOutQuad } }
                 onStatusChanged: if (status === Image.Ready && !frame.showA) frame.showA = true
             }
             Image {
@@ -128,7 +128,7 @@ PlasmoidItem {
                 asynchronous: true
                 sourceSize: imgA.sourceSize
                 opacity: frame.showA ? 0 : 1
-                Behavior on opacity { NumberAnimation { duration: 700; easing.type: Easing.InOutQuad } }
+                Behavior on opacity { NumberAnimation { duration: pal.on("crossfade") ? pal.dur(700) : 0; easing.type: Easing.InOutQuad } }
                 onStatusChanged: if (status === Image.Ready && frame.showA) frame.showA = false
             }
         }

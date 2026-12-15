@@ -11,6 +11,8 @@ Item {
     property real bottomPad: 8
     property real pillHeight: 40
     property color ink: Kirigami.Theme.textColor
+    property bool flip: true
+    property real durationScale: 1
 
     property date now: new Date()
     readonly property string timeText: Qt.formatTime(now, Qt.locale().timeFormat(Locale.ShortFormat).replace(/:ss|\.ss/, ""))
@@ -47,12 +49,12 @@ Item {
             font.features: ({ "tnum": 1 })
             renderType: Text.NativeRendering
 
-            onTextChanged: flip.restart()
+            onTextChanged: if (clock.flip && clock.durationScale > 0) flipAnim.restart()
             SequentialAnimation {
-                id: flip
+                id: flipAnim
                 ParallelAnimation {
-                    NumberAnimation { target: timeLabel; property: "opacity"; from: 0; to: 1; duration: 260 }
-                    NumberAnimation { target: slide; property: "y"; from: -6; to: 0; duration: 380; easing.type: Easing.OutBack }
+                    NumberAnimation { target: timeLabel; property: "opacity"; from: 0; to: 1; duration: 260 * clock.durationScale }
+                    NumberAnimation { target: slide; property: "y"; from: -6; to: 0; duration: 380 * clock.durationScale; easing.type: Easing.OutBack }
                 }
             }
             transform: Translate { id: slide }
