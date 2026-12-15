@@ -20,7 +20,9 @@ Item {
     IcyStyle { id: pal }
 
     // ---- animations: intro (fade + rise) and hover lift --------------------
-    property real introProgress: pal.on("cardIntro") ? 0 : 1
+    // plain value, not a binding: a binding would snap back to 0 (invisible)
+    // whenever the animation settings change
+    property real introProgress: 1
     opacity: introProgress
     transform: [
         Translate { y: (1 - card.introProgress) * pal.unit * 0.8 },
@@ -34,10 +36,16 @@ Item {
     property real liftScale: hover.hovered && pal.on("cardHover") ? 1.012 : 1
     Behavior on liftScale { NumberAnimation { duration: pal.dur(220); easing.type: Easing.OutCubic } }
     HoverHandler { id: hover }
-    Component.onCompleted: if (introProgress < 1) introAnim.start()
+    Component.onCompleted: {
+        if (pal.on("cardIntro")) {
+            introProgress = 0;
+            introAnim.start();
+        }
+    }
     NumberAnimation {
         id: introAnim
-        target: card; property: "introProgress"; to: 1
+        target: card; property: "introProgress"; from: 0; to: 1
+        onStopped: card.introProgress = 1
         duration: Math.max(1, pal.dur(520)); easing.type: Easing.OutCubic
     }
 
