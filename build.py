@@ -55,6 +55,31 @@ def build(widget: Path) -> Path:
     return target
 
 
+def build_app_bundle() -> Path:
+    """build/glass-widgets-app.zip: the Glass Widgets app + Glass Motion effects, for releases."""
+    app = ROOT / "app"
+    target = OUT / "glass-widgets-app.zip"
+    target.unlink(missing_ok=True)
+    prefix = "glass-widgets-app/"
+    files = [(app / "glass_widgets.py", "glass_widgets.py"),
+             (app / "glass-widgets.desktop", "glass-widgets.desktop"),
+             (app / "install-app.sh", "install.sh")]
+    files += [(f, "qml/" + f.name) for f in sorted((app / "qml").glob("*.qml"))]
+    common = sorted((COMMON / "ui").glob("*.js")) + [COMMON / "ui" / "configAppearance.qml"]
+    files += [(f, "common/" + f.name) for f in common]
+    files += [(f, str(f.relative_to(ROOT))) for f in sorted((ROOT / "kwin-effects").rglob("*")) if f.is_file()]
+    OUT.mkdir(exist_ok=True)
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
+        for src, name in files:
+            info = zipfile.ZipInfo.from_file(src, prefix + name)
+            if name.endswith(".sh"):
+                info.external_attr = 0o755 << 16
+            with open(src, "rb") as fh:
+                z.writestr(info, fh.read(), zipfile.ZIP_DEFLATED)
+    print(f"built {target.relative_to(ROOT)}  (app + effects)")
+    return target
+
+
 def main():
     names = sys.argv[1:]
     widgets = sorted(p for p in WIDGETS.iterdir() if (p / "metadata.json").exists())
@@ -62,6 +87,8 @@ def main():
         widgets = [w for w in widgets if w.name in names]
     for w in widgets:
         build(w)
+    if not names:
+        build_app_bundle()
 
 
 if __name__ == "__main__":
