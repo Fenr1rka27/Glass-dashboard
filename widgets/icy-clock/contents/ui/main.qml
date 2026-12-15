@@ -11,7 +11,7 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    IcyStyle { id: pal }
+    IcyStyle { id: pal; syncTheme: true }
 
     property date now: new Date()
 
@@ -68,13 +68,13 @@ PlasmoidItem {
             anchors.fill: parent
 
             readonly property string paintKey: [pal.surface, pal.border, face.bumps, face.depth,
-                                                width, height, pal.cfg.showSheen].join("|")
+                                                width, height, pal.sheen].join("|")
             onPaintKeyChanged: requestPaint()
 
-            layer.enabled: pal.cfg.showShadow
+            layer.enabled: pal.shadowOpacity > 0
             layer.effect: MultiEffect {
                 shadowEnabled: true
-                shadowColor: "black"
+                shadowColor: pal.shadowColor
                 shadowOpacity: pal.shadowOpacity
                 shadowBlur: 0.9
                 shadowVerticalOffset: 3
@@ -105,9 +105,9 @@ PlasmoidItem {
                 outline(ctx);
                 ctx.fillStyle = css(pal.surface);
                 ctx.fill();
-                if (pal.cfg.showSheen) {
+                if (pal.sheen > 0) {
                     const g = ctx.createLinearGradient(0, face.cy - face.rad, 0, face.cy + face.rad);
-                    g.addColorStop(0, "rgba(255,255,255," + (pal.icy ? 0.32 : 0.10) + ")");
+                    g.addColorStop(0, "rgba(255,255,255," + pal.sheen + ")");
                     g.addColorStop(0.5, "rgba(255,255,255,0)");
                     ctx.fillStyle = g;
                     ctx.fill();

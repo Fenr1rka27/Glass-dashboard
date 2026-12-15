@@ -11,14 +11,27 @@ A set of desktop widgets in a frosted-glass style. **Each widget is separate**, 
 | **Icy Weather** | Current weather, feels-like, humidity, wind, high/low, sunrise/sunset (Open-Meteo, no API key) |
 | **Icy World Clock** | Up to 6 cities with mini analog dials, handles daylight saving |
 | **Icy Photo Frame** | Rounded picture tile: one image or a folder slideshow with crossfade |
+| **Icy Dock** | Floating taskbar dock for a panel: launcher, app search, pinned and running apps, clock, hover pop-up and launch bounce |
 
-## Style
+## Themes
 
-Every widget has an **Appearance** tab with:
+Every widget has a **Theme** tab:
 
-- **Icy frost** (light, the default) or **Dark glass**
-- Accent color that **follows Plasma**. Set *System Settings → Colors → Accent color → From wallpaper* (or use kde-material-you-colors) and all widgets recolor to match your wallpaper. You can also pick your own color.
-- Opacity, size, corner roundness, font, shine and shadow
+- **Presets:** Icy, Dark Glass, Rosé, Matcha, Sunset, Nord and Midnight Purple.
+- **Colour pickers** for background, accent, text and border, plus opacity, accent tint, corner roundness and font.
+- **Advanced colours** for buttons, tiles, shadow, top shine and bottom glow.
+- **Accent "from wallpaper":** leave the accent on auto and it follows Plasma's accent colour. Set *System Settings → Colors → Accent color → From wallpaper*, or use kde-material-you-colors, and everything recolours when you change the wallpaper.
+- **Shared or per widget:** by default the theme applies to *all* widgets. It's saved to `~/.config/glass-widgets/theme.json` and every widget picks it up within a few seconds. Switch a widget to "This widget only" to give it its own look.
+- **Share a theme:** *Copy theme code* gives you a `GW1:…` string. Paste it into *Import* on any machine.
+
+### Adding a theme
+
+Themes are plain objects in [`common/ui/themes.js`](common/ui/themes.js). Append one to `PRESETS`. Any key you leave out falls back to `DEFAULTS`:
+
+```js
+{ id: "sakura", name: "Sakura", surface: "#fff4f8", surfaceOpacity: 0.6,
+  accent: "#f49ac1", text: "#4b1f33", border: "#ffffff", borderOpacity: 0.7 }
+```
 
 ## Install
 
@@ -39,6 +52,8 @@ kpackagetool6 -t Plasma/Applet -i icy-clock.plasmoid
 
 Then right-click the desktop → **Enter Edit Mode → Add Widgets**, and search for **Icy** or **Glass**.
 
+**Icy Dock** goes in a panel. `./setup-dock-panel.sh` creates a floating, centred bottom panel with it. Hiding the panel's own background needs Panel Colorizer: `paru -S plasma6-applets-panel-colorizer`. Add it to the panel and turn the panel background off.
+
 Glass Dashboard's equalizer needs: `sudo pacman -S --needed cava python-websockets qt6-websockets`
 
 After updating widgets, restart Plasma: `systemctl --user restart plasma-plasmashell`
@@ -47,7 +62,7 @@ After updating widgets, restart Plasma: `systemctl --user restart plasma-plasmas
 
 ```
 widgets/<name>/     one folder per widget (metadata.json + contents/)
-common/             shared icy style files, copied into each icy widget at build time
+common/             shared theme engine (themes.js, IcyStyle, theme editor), copied into each widget at build time
 build.py            builds build/<name>.plasmoid for every widget
 install.sh          builds, then installs or updates via kpackagetool6
 ```

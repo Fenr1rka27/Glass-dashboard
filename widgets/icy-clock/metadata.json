@@ -11,7 +11,7 @@
         "Id": "com.fenr1r.icy.clock",
         "License": "MIT",
         "Name": "Icy Roman Clock",
-        "Version": "1.0"
+        "Version": "1.1"
     },
     "KPackageStructure": "Plasma/Applet",
     "X-Plasma-API-Minimum-Version": "6.0"

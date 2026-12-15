@@ -11,7 +11,7 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    Style { id: pal }
+    Style { id: pal; syncTheme: true }
 
     readonly property var cfg: Plasmoid.configuration
 
@@ -86,15 +86,15 @@ PlasmoidItem {
         Rectangle {
             id: glass
             anchors.fill: parent
-            radius: root.cfg.cornerRadius
-            color: Qt.rgba(pal.tint.r, pal.tint.g, pal.tint.b, root.cfg.glassOpacity / 100)
-            border.width: root.cfg.showBorder ? 1 : 0
+            radius: pal.radius
+            color: pal.surface
+            border.width: pal.theme.borderOpacity > 0 ? 1 : 0
             border.color: pal.border
-            layer.enabled: root.cfg.showShadow
+            layer.enabled: pal.shadowOpacity > 0
             layer.effect: MultiEffect {
                 shadowEnabled: true
-                shadowColor: "black"
-                shadowOpacity: pal.icy ? 0.18 : 0.35
+                shadowColor: pal.shadowColor
+                shadowOpacity: pal.shadowOpacity
                 shadowBlur: 0.8
                 shadowVerticalOffset: 4
             }
@@ -103,9 +103,9 @@ PlasmoidItem {
         Rectangle {
             anchors.fill: glass
             radius: glass.radius
-            visible: root.cfg.showSheen
+            visible: pal.sheen > 0
             gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, pal.icy ? 0.32 : 0.10) }
+                GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, pal.sheen) }
                 GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.0) }
             }
         }
@@ -113,10 +113,10 @@ PlasmoidItem {
         Rectangle {
             anchors.fill: glass
             radius: glass.radius
-            visible: root.cfg.showSheen
+            visible: pal.glow > 0
             gradient: Gradient {
                 GradientStop { position: 0.6; color: "transparent" }
-                GradientStop { position: 1.0; color: Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, 0.12) }
+                GradientStop { position: 1.0; color: Qt.rgba(pal.accent.r, pal.accent.g, pal.accent.b, pal.glow) }
             }
         }
         // Neon border glow

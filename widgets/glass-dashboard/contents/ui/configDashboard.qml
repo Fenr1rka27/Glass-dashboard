@@ -9,23 +9,10 @@ KCM.SimpleKCM {
     id: page
 
     // Colors
-    property alias cfg_cardStyle: cardStyle.currentIndex
-    property alias cfg_useCustomAccent: useCustomAccent.checked
-    property alias cfg_accentColor: accentColor.color
-    property alias cfg_useCustomText: useCustomText.checked
-    property alias cfg_textColor: textColor.color
-    property alias cfg_glassTint: glassTint.color
-    property alias cfg_glassOpacity: glassOpacity.value
-    property alias cfg_showBorder: showBorder.checked
-    property alias cfg_showSheen: showSheen.checked
-    property alias cfg_showShadow: showShadow.checked
     // Sizes
-    property alias cfg_cornerRadius: cornerRadius.value
-    property alias cfg_uiScale: uiScale.value
     property alias cfg_clockScale: clockScale.value
     property alias cfg_artScale: artScale.value
     // Fonts
-    property string cfg_fontFamily
     property string cfg_clockFontFamily
     property alias cfg_clockWeight: clockWeight.currentIndex
     // Glow
@@ -55,75 +42,10 @@ KCM.SimpleKCM {
     }
 
     Kirigami.FormLayout {
-        // --- Colors ---------------------------------------------------------
-        Item {
-            Kirigami.FormData.isSection: true
-            Kirigami.FormData.label: "Colors"
-        }
-        QQC2.ComboBox {
-            id: cardStyle
-            Kirigami.FormData.label: "Style:"
-            model: ["Icy frost (light)", "Dark glass"]
-        }
-        RowLayout {
-            Kirigami.FormData.label: "Accent:"
-            QQC2.CheckBox {
-                id: useCustomAccent
-                text: "Custom (otherwise follows Plasma)"
-            }
-            KQControls.ColorButton {
-                id: accentColor
-                enabled: useCustomAccent.checked
-            }
-        }
-        RowLayout {
-            Kirigami.FormData.label: "Text:"
-            QQC2.CheckBox {
-                id: useCustomText
-                text: "Custom (otherwise automatic)"
-            }
-            KQControls.ColorButton {
-                id: textColor
-                enabled: useCustomText.checked
-            }
-        }
-        KQControls.ColorButton {
-            id: glassTint
-            Kirigami.FormData.label: "Dark glass tint:"
-            enabled: cardStyle.currentIndex === 1
-        }
-        ValueSlider {
-            id: glassOpacity
-            Kirigami.FormData.label: "Glass opacity:"
-            from: 0
-            to: 95
-            stepSize: 5
-        }
-        QQC2.CheckBox {
-            id: showBorder
-            Kirigami.FormData.label: "Card:"
-            text: "Thin border"
-        }
-        QQC2.CheckBox {
-            id: showSheen
-            text: "Glass shine"
-        }
-        QQC2.CheckBox {
-            id: showShadow
-            text: "Drop shadow"
-        }
-
-        // --- Sizes ----------------------------------------------------------
+        // Colours, opacity, corners and fonts live on the shared Appearance (theme) page.
         Item {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: "Sizes"
-        }
-        ValueSlider {
-            id: uiScale
-            Kirigami.FormData.label: "Overall size:"
-            from: 60
-            to: 200
-            stepSize: 5
         }
         ValueSlider {
             id: clockScale
@@ -139,26 +61,11 @@ KCM.SimpleKCM {
             to: 200
             stepSize: 5
         }
-        ValueSlider {
-            id: cornerRadius
-            Kirigami.FormData.label: "Corner roundness:"
-            from: 0
-            to: 48
-            stepSize: 2
-            suffix: " px"
-        }
 
         // --- Fonts ----------------------------------------------------------
         Item {
             Kirigami.FormData.isSection: true
             Kirigami.FormData.label: "Fonts"
-        }
-        QQC2.ComboBox {
-            Kirigami.FormData.label: "Text font:"
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 14
-            model: page.fontList
-            currentIndex: Math.max(0, page.fontList.indexOf(page.cfg_fontFamily))
-            onActivated: page.cfg_fontFamily = currentIndex === 0 ? "" : currentText
         }
         QQC2.ComboBox {
             Kirigami.FormData.label: "Clock font:"

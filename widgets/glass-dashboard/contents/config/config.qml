@@ -8,9 +8,14 @@ ConfigModel {
         source: "configGeneral.qml"
     }
     ConfigCategory {
-        name: "Appearance"
+        name: "Theme"
         icon: "preferences-desktop-color"
         source: "configAppearance.qml"
+    }
+    ConfigCategory {
+        name: "Dashboard style"
+        icon: "preferences-desktop-theme"
+        source: "configDashboard.qml"
     }
     ConfigCategory {
         name: "Equalizer"

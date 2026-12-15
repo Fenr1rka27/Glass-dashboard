@@ -12,7 +12,7 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    IcyStyle { id: pal }
+    IcyStyle { id: pal; syncTheme: true }
 
     property string userName: ""
     property string hostName: ""

@@ -11,7 +11,7 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    IcyStyle { id: pal }
+    IcyStyle { id: pal; syncTheme: true }
 
     readonly property string city: String(pal.cfg.city || "").trim()
     readonly property bool fahrenheit: pal.cfg.fahrenheit

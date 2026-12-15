@@ -29,12 +29,12 @@ Item {
         anchors.fill: parent
         radius: pal.radius
         color: pal.surface
-        border.width: 1
+        border.width: pal.theme.borderOpacity > 0 ? 1 : 0
         border.color: pal.border
-        layer.enabled: pal.cfg.showShadow
+        layer.enabled: pal.shadowOpacity > 0
         layer.effect: MultiEffect {
             shadowEnabled: true
-            shadowColor: "black"
+            shadowColor: pal.shadowColor
             shadowOpacity: pal.shadowOpacity
             shadowBlur: 0.9
             shadowVerticalOffset: 3
@@ -44,9 +44,9 @@ Item {
     Rectangle {
         anchors.fill: bg
         radius: bg.radius
-        visible: pal.cfg.showSheen
+        visible: pal.sheen > 0
         gradient: Gradient {
-            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, pal.icy ? 0.32 : 0.10) }
+            GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, pal.sheen) }
             GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.0) }
         }
     }
@@ -54,10 +54,10 @@ Item {
     Rectangle {
         anchors.fill: bg
         radius: bg.radius
-        visible: pal.cfg.showSheen
+        visible: pal.glow > 0
         gradient: Gradient {
             GradientStop { position: 0.65; color: "transparent" }
-            GradientStop { position: 1.0; color: pal.alpha(pal.accent, 0.14) }
+            GradientStop { position: 1.0; color: pal.alpha(pal.accent, pal.glow) }
         }
     }
 

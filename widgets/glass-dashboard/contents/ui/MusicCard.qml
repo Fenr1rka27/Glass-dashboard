@@ -101,7 +101,7 @@ Item {
             Layout.preferredWidth: pal.unit * 5.5 * pal.artScale
             Layout.preferredHeight: Layout.preferredWidth
             Layout.alignment: Qt.AlignTop
-            readonly property real r: Math.min(width / 2, pal.cfg.cornerRadius * 0.6)
+            readonly property real r: Math.min(width / 2, pal.radius * 0.6)
 
             Rectangle {
                 anchors.fill: parent

@@ -12,7 +12,7 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    IcyStyle { id: pal }
+    IcyStyle { id: pal; syncTheme: true }
 
     readonly property var zones: String(pal.cfg.zones || "").split(",")
         .map(s => s.trim()).filter(s => s.indexOf("=") > 0).slice(0, 6)
@@ -163,7 +163,7 @@ PlasmoidItem {
                             Layout.preferredHeight: Layout.preferredWidth
                             hours: modelData.h
                             minutes: modelData.m
-                            face: pal.icy ? Qt.rgba(1, 1, 1, 0.75) : Qt.rgba(1, 1, 1, 0.08)
+                            face: pal.chipHover
                             edge: pal.chipBorder
                             hourColor: pal.text
                             minuteColor: pal.primary

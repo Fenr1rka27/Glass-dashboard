@@ -13,7 +13,7 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
-    IcyStyle { id: pal }
+    IcyStyle { id: pal; syncTheme: true }
 
     readonly property string path: String(pal.cfg.path || "").trim()
     readonly property bool isFile: /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(path)
@@ -93,11 +93,11 @@ PlasmoidItem {
             anchors.fill: parent
             radius: pal.radius
             color: pal.surface
-            visible: pal.cfg.showShadow
+            visible: pal.shadowOpacity > 0
             layer.enabled: visible
             layer.effect: MultiEffect {
                 shadowEnabled: true
-                shadowColor: "black"
+                shadowColor: pal.shadowColor
                 shadowOpacity: pal.shadowOpacity
                 shadowBlur: 0.9
                 shadowVerticalOffset: 3

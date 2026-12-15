@@ -41,7 +41,7 @@ def build(widget: Path) -> Path:
         (stage / "contents" / "config" / "main.xml").write_text(
             HEADER + general.read_text() + appearance + "</kcfg>\n")
         general.unlink()
-        for f in (COMMON / "ui").glob("*.qml"):
+        for f in sorted((COMMON / "ui").glob("*.qml")) + sorted((COMMON / "ui").glob("*.js")):
             shutil.copy(f, stage / "contents" / "ui" / f.name)
 
     OUT.mkdir(exist_ok=True)
