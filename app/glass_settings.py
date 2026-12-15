@@ -266,6 +266,80 @@ for (var i = 0; i < cs.length; i++) { var w = cs[i].widgetById(%d); if (w) { w.s
     def restartPlasma(self):
         subprocess.Popen(["systemctl", "--user", "restart", "plasma-plasmashell.service"])
 
+    # ---- KWin window animations ------------------------------------------------
+    # effect id -> enabled by default (when kwinrc has no entry)
+    KWIN_DEFAULTS = {
+        "scale": True, "glide": False, "fade": False, "fallapart": False,
+        "squash": True, "magiclamp": False,
+        "slide": True, "fadedesktop": False,
+        "maximize": True, "fadingpopups": True, "slidingpopups": True,
+        "wobblywindows": False, "dialogparent": True,
+    }
+
+    def _kread(self, file, group, key, default=""):
+        try:
+            return subprocess.run(["kreadconfig6", "--file", file, "--group", group, "--key", key,
+                                   "--default", str(default)], capture_output=True, text=True,
+                                  timeout=5).stdout.strip()
+        except (OSError, subprocess.TimeoutExpired):
+            return str(default)
+
+    def _kwrite(self, file, group, key, value):
+        args = ["kwriteconfig6", "--file", file, "--group", group, "--key", key]
+        if isinstance(value, bool):
+            args += ["--type", "bool", "true" if value else "false"]
+        else:
+            args += [str(value)]
+        subprocess.run(args, timeout=5)
+
+    def _kwin(self, method, *args):
+        iface = QDBusInterface("org.kde.KWin", "/Effects", "org.kde.kwin.Effects",
+                               QDBusConnection.sessionBus())
+        if iface.isValid():
+            iface.call(method, *args)
+
+    def _kwin_reconfigure(self):
+        iface = QDBusInterface("org.kde.KWin", "/KWin", "org.kde.KWin", QDBusConnection.sessionBus())
+        if iface.isValid():
+            iface.call("reconfigure")
+
+    @Slot(result="QVariantMap")
+    def kwinState(self):
+        state = {}
+        for effect, default in self.KWIN_DEFAULTS.items():
+            v = self._kread("kwinrc", "Plugins", effect + "Enabled", "true" if default else "false")
+            state[effect] = v.lower() == "true"
+        try:
+            state["durationFactor"] = float(self._kread("kdeglobals", "KDE", "AnimationDurationFactor", 1) or 1)
+        except ValueError:
+            state["durationFactor"] = 1.0
+        return state
+
+    @Slot(str, bool)
+    def setKwinEffect(self, effect, enabled):
+        if effect not in self.KWIN_DEFAULTS:
+            return
+        try:
+            self._kwrite("kwinrc", "Plugins", effect + "Enabled", bool(enabled))
+        except (OSError, subprocess.TimeoutExpired) as ex:
+            self.error.emit(f"Could not change {effect}: {ex}")
+            return
+        self._kwin("loadEffect" if enabled else "unloadEffect", effect)
+
+    @Slot(float)
+    def setWindowAnimationFactor(self, factor):
+        """kdeglobals AnimationDurationFactor: 1 = normal, 0.5 = twice as fast, 0 = instant."""
+        try:
+            self._kwrite("kdeglobals", "KDE", "AnimationDurationFactor", round(max(0.0, factor), 3))
+        except (OSError, subprocess.TimeoutExpired) as ex:
+            self.error.emit(f"Could not change the animation speed: {ex}")
+            return
+        self._kwin_reconfigure()
+        # tell running KDE apps too (KGlobalSettings::SettingsChanged, category style)
+        msg = QDBusMessage.createSignal("/KGlobalSettings", "org.kde.KGlobalSettings", "notifyChange")
+        msg.setArguments([3, 0])
+        QDBusConnection.sessionBus().send(msg)
+
     # ---- shared files -----------------------------------------------------
     @Slot(str, result=str)
     def readShared(self, name):

@@ -11,6 +11,17 @@ Kirigami.ScrollablePage {
     title: "Animations"
 
     property var a: Anims.parse(backend.readShared("animations.json"))
+    property var kwin: backend.kwinState()
+
+    // pick one effect of a group (the others are switched off); "" = none
+    function chooseKwin(group, chosen) {
+        group.forEach(e => backend.setKwinEffect(e, e === chosen));
+        kwin = backend.kwinState();
+    }
+    function currentOf(group) {
+        for (let i = 0; i < group.length; i++) if (kwin[group[i]]) return group[i];
+        return "";
+    }
 
     function set(key, value) {
         const t = JSON.parse(JSON.stringify(a));
@@ -38,6 +49,20 @@ Kirigami.ScrollablePage {
     ]
 
     // ---- reusable rows ------------------------------------------------------
+    component EffectChoice: QQC2.ComboBox {
+        id: ec
+        property var effects: []      // effect ids, same order as labels (after "None")
+        property var labels: []
+        model: ["None"].concat(labels)
+        Binding on currentIndex { value: ec.effects.indexOf(page.currentOf(ec.effects)) + 1 }
+        onActivated: index => page.chooseKwin(ec.effects, index === 0 ? "" : ec.effects[index - 1])
+    }
+    component EffectToggle: QQC2.Switch {
+        property string effect
+        Binding on checked { value: page.kwin[effect] === true }
+        onToggled: { backend.setKwinEffect(effect, checked); page.kwin = backend.kwinState(); }
+    }
+
     component Toggle: QQC2.Switch {
         property string key
         Binding on checked { value: page.a[key] === true }
@@ -191,6 +216,56 @@ Kirigami.ScrollablePage {
                 key: "speed"; from: 0.25; to: 3; step: 0.05
                 format: v => v === 1 ? "normal" : (v > 1 ? v.toFixed(2) + "× faster" : (1 / v).toFixed(2) + "× slower")
             }
+
+            Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Windows (KWin, applies to all apps)" }
+            QQC2.Switch {
+                Kirigami.FormData.label: "Window animations:"
+                text: "On"
+                Binding on checked { value: page.kwin.durationFactor > 0 }
+                onToggled: { backend.setWindowAnimationFactor(checked ? 1 : 0); page.kwin = backend.kwinState(); }
+            }
+            RowLayout {
+                Kirigami.FormData.label: "Window speed:"
+                enabled: page.kwin.durationFactor > 0
+                QQC2.Slider {
+                    id: winSpeed
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 12
+                    from: 0.25; to: 4; stepSize: 0.05
+                    Binding on value { value: page.kwin.durationFactor > 0 ? 1 / page.kwin.durationFactor : 1 }
+                    onMoved: winSpeedTimer.restart()
+                }
+                QQC2.Label {
+                    Layout.minimumWidth: Kirigami.Units.gridUnit * 4
+                    text: Math.abs(winSpeed.value - 1) < 0.03 ? "normal"
+                        : (winSpeed.value > 1 ? winSpeed.value.toFixed(2) + "× faster" : (1 / winSpeed.value).toFixed(2) + "× slower")
+                }
+                Timer {
+                    id: winSpeedTimer
+                    interval: 300
+                    onTriggered: { backend.setWindowAnimationFactor(1 / winSpeed.value); page.kwin = backend.kwinState(); }
+                }
+            }
+            EffectChoice {
+                Kirigami.FormData.label: "Open / close:"
+                effects: ["scale", "glide", "fade"]
+                labels: ["Scale (pop)", "Glide (tilt in)", "Fade"]
+            }
+            EffectToggle { effect: "fallapart"; text: "Fall apart into pieces when closing" }
+            EffectChoice {
+                Kirigami.FormData.label: "Minimize:"
+                effects: ["squash", "magiclamp"]
+                labels: ["Squash", "Magic lamp (genie)"]
+            }
+            EffectChoice {
+                Kirigami.FormData.label: "Switching desktops:"
+                effects: ["slide", "fadedesktop"]
+                labels: ["Slide", "Fade"]
+            }
+            EffectToggle { effect: "maximize"; Kirigami.FormData.label: "Other:"; text: "Animate maximize / restore" }
+            EffectToggle { effect: "fadingpopups"; text: "Menus and tooltips fade" }
+            EffectToggle { effect: "slidingpopups"; text: "Panel popups slide in" }
+            EffectToggle { effect: "wobblywindows"; text: "Wobbly windows while dragging" }
+            EffectToggle { effect: "dialogparent"; text: "Dim the window behind a dialog" }
 
             Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Widgets" }
             Toggle { key: "cardIntro"; enabled: page.a.enabled; Kirigami.FormData.label: "Cards:"; text: "Fade and rise in when they appear" }
