@@ -1,12 +1,11 @@
 import QtQuick
 import QtQuick.Controls as QQC2
 import QtQuick.Layouts
-import QtQuick.Dialogs
 import org.kde.kirigami as Kirigami
+import "../common/themes.js" as Themes
 
-// Terminal styling for kitty and Konsole, plus the Starship prompt, fastfetch
-// and pixel art. Settings are saved to ~/.config/glass-widgets/terminal.json and
-// written out by terminal_style.py (same code as `glass-widgets --setup-terminal`).
+// Konsole customization. Everything is saved to a "Glass" Konsole profile;
+// new Konsole windows and tabs use it once it's the default.
 Kirigami.ScrollablePage {
     id: page
     title: "Terminal"
@@ -18,22 +17,8 @@ Kirigami.ScrollablePage {
         for (let i = 0; i < schemes.length; i++) if (schemes[i].id === t.colorScheme) return schemes[i];
         return null;
     }
-    readonly property var logos: [
-        { id: "cat", name: "Ice cat" },
-        { id: "crystal", name: "Ice crystal" },
-        { id: "none", name: "Text logo" },
-        { id: "custom", name: "My own image…" }
-    ]
-    readonly property bool customLogo: String(t.pixelLogo).indexOf("/") >= 0
-    property string logoUrl: ""
-    property string sceneUrl: ""
-
-    function refreshArt() {
-        logoUrl = (t.pixelLogo === "none") ? "" : customLogo ? "file://" + t.pixelLogo
-                                                             : backend.pixelArtUrl("logo:" + t.pixelLogo);
-        sceneUrl = backend.pixelArtUrl("scene:" + (t.pixelScene || "mountains"));
-    }
-    Component.onCompleted: refreshArt()
+    property real opacityValue: scheme ? scheme.opacity : 0.85
+    property bool blurValue: scheme ? scheme.blur : true
 
     function set(key, value) {
         const c = JSON.parse(JSON.stringify(t));
@@ -41,30 +26,51 @@ Kirigami.ScrollablePage {
         t = c;
         saveTimer.restart();
     }
-    function reload() {
-        t = backend.terminalSettings();
-        schemes = backend.colorSchemes();
-        refreshArt();
-    }
     Timer {
         id: saveTimer
-        interval: 400
-        onTriggered: if (backend.saveTerminalSettings(page.t)) page.reload()
+        interval: 350
+        onTriggered: if (backend.saveTerminalSettings(page.t)) page.t = backend.terminalSettings()
     }
 
-    FileDialog {
-        id: logoDialog
-        title: "Pick a pixel-art image"
-        nameFilters: ["PNG images (*.png)"]
-        onAccepted: page.set("pixelLogo", decodeURIComponent(selectedFile.toString().replace("file://", "")))
+    // ---- colours generated from the shared Glass theme ------------------------
+    function mix(a, b, k) { return Qt.rgba(a.r + (b.r - a.r) * k, a.g + (b.g - a.g) * k, a.b + (b.b - a.b) * k, 1) }
+    function hex(c) {
+        const h = v => ("0" + Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16)).slice(-2);
+        return "#" + h(c.r) + h(c.g) + h(c.b);
     }
+    function generateGlassScheme() {
+        const theme = Themes.parse(backend.readShared("theme.json")) || Themes.preset("icy");
+        const accent = theme.accent === "auto" ? Kirigami.Theme.highlightColor : Qt.tint(theme.accent, "transparent");
+        const deep = Qt.rgba(0.04, 0.07, 0.11, 1);
+        const white = Qt.rgba(1, 1, 1, 1);
+        const bg = theme.dark ? mix(Qt.tint(theme.surface, "transparent"), deep, 0.35) : mix(accent, deep, 0.86);
+        const fg = mix(white, accent, 0.08);
+        const base = ["#000000", "#e06c75", "#98c379", "#e5c07b", hex(accent), "#c678dd", hex(Qt.lighter(accent, 1.35)), "#ffffff"];
+        const ansi = base.map((c, i) => i === 0 ? hex(mix(bg, white, 0.18)) : (i === 7 ? hex(mix(fg, bg, 0.15)) : c));
+        const bright = ansi.map((c, i) => i === 0 ? hex(mix(bg, white, 0.38)) : hex(Qt.lighter(c, 1.18)));
+        const ok = backend.writeGlassScheme({
+            background: hex(bg), foreground: hex(fg), faint: hex(mix(fg, bg, 0.45)),
+            ansi: ansi, ansiBright: bright
+        }, opacityValue, blurValue);
+        if (ok) {
+            schemes = backend.colorSchemes();
+            set("colorScheme", "GlassTheme");
+            win.showPassiveNotification("Glass colour scheme created from your theme");
+        }
+    }
+    function applyOpacity() {
+        if (!scheme) return;
+        if (backend.setSchemeOpacity(scheme.id, opacityValue, blurValue))
+            schemes = backend.colorSchemes();
+    }
+    Timer { id: opacityTimer; interval: 300; onTriggered: page.applyOpacity() }
 
     actions: [
         Kirigami.Action {
-            text: page.t.kitty ? "Open kitty" : "Open Konsole"
+            text: "Open Konsole"
             icon.name: "utilities-terminal"
-            tooltip: "Open a terminal window with these settings"
-            onTriggered: { saveTimer.stop(); backend.saveTerminalSettings(page.t); backend.launchTerminal(); }
+            tooltip: "Open a Konsole window with these settings"
+            onTriggered: { saveTimer.stop(); backend.saveTerminalSettings(page.t); backend.launchKonsole(); }
         },
         Kirigami.Action {
             text: "More colour schemes…"
@@ -76,37 +82,10 @@ Kirigami.ScrollablePage {
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
 
-        // ---- one-click setup ------------------------------------------------
-        Kirigami.InlineMessage {
-            Layout.fillWidth: true
-            visible: true
-            type: Kirigami.MessageType.Information
-            text: "<b>Glass terminal</b>: see-through blurred background, colours from your theme, "
-                + "a pill-shaped Starship prompt and a styled fastfetch"
-                + (page.t.kitty ? " with pixel art in kitty." : ".")
-                + (!page.t.starshipInstalled || !page.t.fastfetchInstalled || !page.t.nerdFont
-                   ? "<br>Missing: " + [!page.t.starshipInstalled ? "starship" : "", !page.t.fastfetchInstalled ? "fastfetch" : "",
-                                       !page.t.nerdFont ? "ttf-jetbrains-mono-nerd" : ""].filter(x => x).join(", ")
-                     + " (install with pacman)" : "")
-            actions: [
-                Kirigami.Action {
-                    text: "Set up everything"
-                    icon.name: "run-build"
-                    onTriggered: {
-                        saveTimer.stop();
-                        if (backend.setupTerminal()) {
-                            page.reload();
-                            win.showPassiveNotification("Done. Open a new terminal window to see it.");
-                        }
-                    }
-                }
-            ]
-        }
-
-        // ---- live preview ----------------------------------------------------
+        // ---- live preview --------------------------------------------------
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 13
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 11
             radius: Kirigami.Units.cornerRadius * 2
             clip: true
             gradient: Gradient {
@@ -120,60 +99,40 @@ Kirigami.ScrollablePage {
                 anchors.fill: parent
                 anchors.margins: Kirigami.Units.gridUnit
                 radius: 10
-                clip: true
                 readonly property color bg: page.scheme ? page.scheme.background : "#1e1e2e"
                 readonly property color fg: page.scheme ? page.scheme.foreground : "#e0e0e0"
                 readonly property var sw: page.scheme ? page.scheme.swatch : ["#e06c75", "#98c379", "#e5c07b", "#61afef", "#c678dd", "#56b6c2"]
-                color: Qt.rgba(bg.r, bg.g, bg.b, page.t.opacity)
+                color: Qt.rgba(bg.r, bg.g, bg.b, page.opacityValue)
 
-                // pixel-art scene (kitty), faded into the background colour like background_tint
-                Image {
-                    anchors.fill: parent
-                    visible: page.t.kitty && page.t.pixelBackground && page.sceneUrl !== ""
-                    source: visible ? page.sceneUrl : ""
-                    fillMode: Image.PreserveAspectCrop
-                    smooth: false
-                    cache: false
-                    opacity: (1 - page.t.backgroundTint) * page.t.opacity
-                }
-
-                RowLayout {
+                Text {
                     anchors.fill: parent
                     anchors.margins: page.t.margin
-                    spacing: Kirigami.Units.largeSpacing
-
-                    Image {
-                        Layout.alignment: Qt.AlignTop
-                        Layout.preferredWidth: Kirigami.Units.gridUnit * 5
-                        Layout.preferredHeight: Kirigami.Units.gridUnit * 5
-                        visible: page.t.kitty && page.logoUrl !== ""
-                        source: visible ? page.logoUrl : ""
-                        fillMode: Image.PreserveAspectFit
-                        smooth: false
-                        cache: false
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        textFormat: Text.RichText
-                        color: termBox.fg
-                        font.family: page.t.fontFamily
-                        font.pixelSize: page.t.fontSize * 1.3
-                        lineHeight: 1 + page.t.lineSpacing * 0.08
-                        horizontalAlignment: page.t.center ? Text.AlignHCenter : Text.AlignLeft
-                        readonly property string acc: termBox.sw[3]
-                        function c(col, s) { return '<span style="color:' + col + '">' + s + '</span>'; }
-                        text: c(acc, "<b>fenr1r</b>@cachyos") + "<br>"
-                            + c(acc, "os") + "&nbsp;&nbsp;CachyOS Linux<br>"
-                            + c(acc, "wm") + "&nbsp;&nbsp;KWin (Wayland)<br>"
-                            + c(acc, "term") + "&nbsp;" + (page.t.kitty ? "kitty" : "konsole") + "<br>"
-                            + c(termBox.sw[0], "●") + " " + c(termBox.sw[1], "●") + " " + c(termBox.sw[2], "●") + " "
-                            + c(termBox.sw[3], "●") + " " + c(termBox.sw[4], "●") + " " + c(termBox.sw[5], "●") + "<br><br>"
-                            + (page.t.starship
-                               ? '<span style="background:' + acc + ';color:' + termBox.bg + '">&nbsp;fenr1r&nbsp;</span> '
-                                 + '<span style="background:' + Qt.lighter(acc, 1.5) + ';color:' + termBox.bg + '">&nbsp;~/Downloads&nbsp;</span> '
-                                 + c(acc, "main") + "<br>" + c(acc, "❯") + " "
-                               : c(termBox.sw[1], "fenr1r@cachyos") + " " + c(termBox.sw[3], "~") + " ❯ ")
+                    textFormat: Text.RichText
+                    color: termBox.fg
+                    font.family: page.t.fontFamily
+                    font.pixelSize: page.t.fontSize * 1.35
+                    lineHeight: 1 + page.t.lineSpacing * 0.08
+                    horizontalAlignment: page.t.center ? Text.AlignHCenter : Text.AlignLeft
+                    text: '<span style="color:' + termBox.sw[1] + '">fenr1r@cachyos</span> <span style="color:' + termBox.sw[3] + '">~/Downloads</span> ❯ ls<br>'
+                        + '<span style="color:' + termBox.sw[3] + '">glass-themes</span>  <span style="color:' + termBox.sw[1] + '">install.sh</span>  notes.txt  <span style="color:' + termBox.sw[4] + '">wallpaper.png</span><br>'
+                        + '<span style="color:' + termBox.sw[1] + '">fenr1r@cachyos</span> <span style="color:' + termBox.sw[3] + '">~</span> ❯ git status<br>'
+                        + 'On branch <span style="color:' + termBox.sw[5] + '">themes</span> · <span style="color:' + termBox.sw[0] + '">2 changes</span> · <span style="color:' + termBox.sw[2] + '">ahead 1</span><br>'
+                        + '<span style="color:' + termBox.sw[1] + '">fenr1r@cachyos</span> <span style="color:' + termBox.sw[3] + '">~</span> ❯ '
+                }
+                // cursor
+                Rectangle {
+                    id: cursor
+                    x: page.t.margin + Kirigami.Units.gridUnit * 13.5
+                    y: page.t.margin + (page.t.fontSize * 1.35) * (1 + page.t.lineSpacing * 0.08) * 4.1
+                    width: page.t.cursorShape === 1 ? 2 : page.t.fontSize * 0.8
+                    height: page.t.cursorShape === 2 ? 2 : page.t.fontSize * 1.5
+                    color: termBox.fg
+                    SequentialAnimation on opacity {
+                        running: page.t.blinking
+                        loops: Animation.Infinite
+                        NumberAnimation { to: 0; duration: 500 }
+                        NumberAnimation { to: 1; duration: 500 }
+                        onStopped: cursor.opacity = 1
                     }
                 }
             }
@@ -186,6 +145,7 @@ Kirigami.ScrollablePage {
             RowLayout {
                 Kirigami.FormData.label: "Colour scheme:"
                 QQC2.ComboBox {
+                    id: schemeBox
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 14
                     model: page.schemes.map(s => s.name)
                     Binding on currentIndex { value: page.schemes.findIndex(s => s.id === page.t.colorScheme) }
@@ -194,86 +154,23 @@ Kirigami.ScrollablePage {
                 QQC2.Button {
                     text: "Make one from my theme"
                     icon.name: "color-management"
-                    onClicked: {
-                        saveTimer.stop();
-                        if (backend.generateGlassScheme(page.t)) {
-                            page.reload();
-                            win.showPassiveNotification("Glass colours made from your theme");
-                        }
-                    }
+                    onClicked: page.generateGlassScheme()
                 }
             }
             RowLayout {
                 Kirigami.FormData.label: "Background opacity:"
                 QQC2.Slider {
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 12
-                    from: 0.2; to: 1; stepSize: 0.02
-                    Binding on value { value: page.t.opacity }
-                    onMoved: page.set("opacity", value)
+                    from: 0.2; to: 1; stepSize: 0.05
+                    Binding on value { value: page.opacityValue }
+                    onMoved: { page.opacityValue = value; opacityTimer.restart(); }
                 }
-                QQC2.Label { text: Math.round(page.t.opacity * 100) + "%" }
+                QQC2.Label { text: Math.round(page.opacityValue * 100) + "%" }
             }
             QQC2.Switch {
                 text: "Blur what's behind the terminal"
-                Binding on checked { value: page.t.blur }
-                onToggled: page.set("blur", checked)
-            }
-
-            Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Pixel art (kitty)"; visible: page.t.kitty }
-            RowLayout {
-                visible: page.t.kitty
-                Kirigami.FormData.label: "fastfetch logo:"
-                QQC2.ComboBox {
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 10
-                    model: page.logos.map(l => l.name)
-                    Binding on currentIndex {
-                        value: page.customLogo ? 3 : Math.max(0, page.logos.findIndex(l => l.id === page.t.pixelLogo))
-                    }
-                    onActivated: index => {
-                        if (page.logos[index].id === "custom") logoDialog.open();
-                        else page.set("pixelLogo", page.logos[index].id);
-                    }
-                }
-                QQC2.Label {
-                    visible: page.customLogo
-                    text: String(page.t.pixelLogo).split("/").pop()
-                    opacity: 0.7
-                }
-            }
-            QQC2.Switch {
-                visible: page.t.kitty
-                text: "Pixel-art landscape behind the text"
-                Binding on checked { value: page.t.pixelBackground }
-                onToggled: page.set("pixelBackground", checked)
-            }
-            RowLayout {
-                visible: page.t.kitty && page.t.pixelBackground
-                Kirigami.FormData.label: "Landscape strength:"
-                QQC2.Slider {
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 12
-                    from: 0.95; to: 0.1; stepSize: 0.05
-                    Binding on value { value: page.t.backgroundTint }
-                    onMoved: page.set("backgroundTint", value)
-                }
-                QQC2.Label { text: Math.round((1 - page.t.backgroundTint) * 100) + "%" }
-            }
-            QQC2.CheckBox {
-                visible: page.t.kitty
-                text: "Animated cursor trail"
-                Binding on checked { value: page.t.cursorTrail }
-                onToggled: page.set("cursorTrail", checked)
-            }
-
-            Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Prompt and fetch" }
-            QQC2.Switch {
-                text: "Starship prompt (glass pills)" + (page.t.starshipInstalled ? "" : "  · needs: sudo pacman -S starship")
-                Binding on checked { value: page.t.starship }
-                onToggled: page.set("starship", checked)
-            }
-            QQC2.Switch {
-                text: "Styled fastfetch" + (page.t.fastfetchInstalled ? "" : "  · needs: sudo pacman -S fastfetch")
-                Binding on checked { value: page.t.fastfetch }
-                onToggled: page.set("fastfetch", checked)
+                Binding on checked { value: page.blurValue }
+                onToggled: { page.blurValue = checked; opacityTimer.restart(); }
             }
 
             Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Text" }
@@ -315,8 +212,7 @@ Kirigami.ScrollablePage {
                 onToggled: page.set("center", checked)
             }
             QQC2.ComboBox {
-                visible: page.t.konsole
-                Kirigami.FormData.label: "Konsole scrollbar:"
+                Kirigami.FormData.label: "Scrollbar:"
                 model: ["Left", "Right", "Hidden"]
                 Binding on currentIndex { value: page.t.scrollbar }
                 onActivated: index => page.set("scrollbar", index)
@@ -325,7 +221,7 @@ Kirigami.ScrollablePage {
             Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Cursor" }
             QQC2.ComboBox {
                 Kirigami.FormData.label: "Shape:"
-                model: ["Block", "Beam", "Underline"]
+                model: ["Block", "I-beam", "Underline"]
                 Binding on currentIndex { value: page.t.cursorShape }
                 onActivated: index => page.set("cursorShape", index)
             }
@@ -335,9 +231,8 @@ Kirigami.ScrollablePage {
                 onToggled: page.set("blinking", checked)
             }
 
-            Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Konsole"; visible: page.t.konsole }
+            Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Use it" }
             RowLayout {
-                visible: page.t.konsole
                 Kirigami.FormData.label: "Default profile:"
                 QQC2.Label {
                     text: page.t.isDefault ? "✓ Konsole opens with the Glass profile" : "Konsole uses another profile"
@@ -349,7 +244,7 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         saveTimer.stop();
                         backend.saveTerminalSettings(page.t);
-                        if (backend.makeGlassProfileDefault()) page.reload();
+                        if (backend.makeGlassProfileDefault()) page.t = backend.terminalSettings();
                     }
                 }
             }
@@ -357,9 +252,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
                 opacity: 0.7
-                text: (page.t.kitty ? "kitty updates open windows right away. " : "")
-                    + "Konsole, the prompt and fastfetch change in new windows. "
-                    + "Your old config files are kept as *.bak-glass."
+                text: "Changes apply to new Konsole windows and tabs. Windows that are already open keep their current look."
             }
         }
     }

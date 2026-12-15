@@ -41,7 +41,7 @@ fi
 if [ "$#" -eq 0 ] || [[ " $* " =~ " app " ]]; then
     share="$HOME/.local/share/glass-widgets-app"
     mkdir -p "$share/qml" "$share/common" "$HOME/.local/bin" "$HOME/.local/share/applications"
-    cp app/glass_widgets.py app/terminal_style.py "$share/"
+    cp app/glass_widgets.py "$share/"
     cp app/qml/*.qml "$share/qml/"
     cp common/ui/*.js common/ui/configAppearance.qml "$share/common/"
     # where the in-app "Get widgets" page downloads updates from

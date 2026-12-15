@@ -62,7 +62,6 @@ def build_app_bundle() -> Path:
     target.unlink(missing_ok=True)
     prefix = "glass-widgets-app/"
     files = [(app / "glass_widgets.py", "glass_widgets.py"),
-             (app / "terminal_style.py", "terminal_style.py"),
              (app / "glass-widgets.desktop", "glass-widgets.desktop"),
              (app / "install-app.sh", "install.sh")]
     files += [(f, "qml/" + f.name) for f in sorted((app / "qml").glob("*.qml"))]
