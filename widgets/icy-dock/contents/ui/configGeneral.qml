@@ -36,7 +36,7 @@ KCM.SimpleKCM {
             QQC2.Slider { id: magnifyRange; from: 0; to: 4.0; stepSize: 0.5 }
             QQC2.Label { text: magnifyRange.value <= 0 ? i18n("only the hovered icon") : i18n("%1 icons wide", magnifyRange.value) }
         }
-        QQC2.Label { text: i18n("Animations (spring, bounce, wiggle…) are set in the Glass Settings app."); opacity: 0.7; font: Kirigami.Theme.smallFont }
+        QQC2.Label { text: i18n("Animations (spring, bounce, wiggle…) are set in the Glass Widgets app."); opacity: 0.7; font: Kirigami.Theme.smallFont }
         RowLayout {
             Kirigami.FormData.label: i18n("Icon spacing:")
             QQC2.Slider { id: iconSpacing; from: 5; to: 70; stepSize: 1 }

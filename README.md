@@ -13,20 +13,23 @@ A set of desktop widgets in a frosted-glass style. **Each widget is separate**, 
 | **Icy Photo Frame** | Rounded picture tile: one image or a folder slideshow with crossfade |
 | **Icy Dock** | Floating taskbar dock for a panel: launcher, app search, pinned and running apps, clock, hover pop-up and launch bounce |
 
-## Glass Settings app
+## Glass Widgets app
 
-One window for everything: **Glass Settings** appears in your app menu after `./install.sh`. It needs PySide6 (`sudo pacman -S --needed pyside6`).
+One window for everything: **Glass Widgets** appears in your app menu after `./install.sh` (or run `glass-widgets`). It needs PySide6 (`sudo pacman -S --needed pyside6`).
 
 - **Widgets:** every Glass/Icy widget you've placed, with all of its settings. These are the same pages as Plasma's Configure window, and **changes apply live**. Widgets you've installed but not placed can be added to the desktop from here.
 - **Theme:** edit the shared theme that all widgets follow.
 - **Animations:** global on/off and speed, plus fine tuning: card fade-in and hover lift, button squish, smooth bars, photo crossfade, and for the dock the hover spring (stiffness and wobble), launch bounce (height and count), press squish, attention wiggle, pop in/out, width glide, clock flip and search popup slide. A live preview dock is included.
+- **Get widgets:** install or update the Glass collection straight from GitHub, or browse the KDE Store for community widgets.
+- **Icons:** switch the system icon theme, with a preview of each, and download new icon themes.
+- **Terminal:** a Glass profile for Konsole. Pick a colour scheme or generate one from your theme, then set opacity and blur, font, padding, cursor and scrollbar, with a live preview.
 - **Backup & restore:** your theme, animations and every widget's settings in one JSON file.
 
 Animation settings are stored in `~/.config/glass-widgets/animations.json`. Widgets pick up changes within a few seconds.
 
 ## Glass Motion (custom window animations)
 
-`./install.sh` also installs three KWin effects. Turn them on in **Glass Settings → Animations → Windows**, where each one has its own tuning:
+`./install.sh` also installs three KWin effects. Turn them on in **Glass Widgets → Animations → Windows**, where each one has its own tuning:
 
 - **Icy Pop:** windows rise in with a soft overshoot and a frosted flash that clears, then sink and fade out when closed.
 - **Into the dock:** minimized windows shrink and fly into their dock or taskbar icon, then spring back out when restored.
@@ -85,8 +88,8 @@ After updating widgets, restart Plasma: `systemctl --user restart plasma-plasmas
 widgets/<name>/     one folder per widget (metadata.json + contents/)
 common/             shared theme engine (themes.js, IcyStyle, theme editor), copied into each widget at build time
 build.py            builds build/<name>.plasmoid for every widget
-install.sh          builds, then installs or updates via kpackagetool6, and installs the Glass Settings app
-app/                Glass Settings app (PySide6 + Kirigami QML)
+install.sh          builds, then installs or updates via kpackagetool6, and installs the Glass Widgets app
+app/                Glass Widgets app (PySide6 + Kirigami QML)
 ```
 
 ## License

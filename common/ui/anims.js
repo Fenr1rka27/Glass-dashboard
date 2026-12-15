@@ -1,7 +1,7 @@
 .pragma library
 
 // Animation settings shared by every widget. Lives in
-// ~/.config/glass-widgets/animations.json and is edited by the Glass Settings app.
+// ~/.config/glass-widgets/animations.json and is edited by the Glass Widgets app.
 // Every key is optional and falls back to DEFAULTS.
 
 var DEFAULTS = {

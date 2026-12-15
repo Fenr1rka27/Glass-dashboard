@@ -34,21 +34,27 @@ if [ "$#" -eq 0 ] || [[ " $* " =~ " effects " ]]; then
             kpackagetool6 -t KWin/Effect -i "$dir" >/dev/null && echo "installed effect $id"
         fi
     done
-    echo "  -> turn them on in Glass Settings -> Animations -> Windows"
+    echo "  -> turn them on in Glass Widgets -> Animations -> Windows"
 fi
 
-# ---- Glass Settings app -------------------------------------------------
+# ---- Glass Widgets app ------------------------------------------------------
 if [ "$#" -eq 0 ] || [[ " $* " =~ " app " ]]; then
-    share="$HOME/.local/share/glass-settings"
+    share="$HOME/.local/share/glass-widgets-app"
     mkdir -p "$share/qml" "$share/common" "$HOME/.local/bin" "$HOME/.local/share/applications"
-    cp app/glass_settings.py "$share/"
+    cp app/glass_widgets.py "$share/"
     cp app/qml/*.qml "$share/qml/"
     cp common/ui/*.js common/ui/configAppearance.qml "$share/common/"
-    printf '#!/bin/sh\nexec python3 "%s/glass_settings.py" "$@"\n' "$share" > "$HOME/.local/bin/glass-settings"
-    chmod +x "$HOME/.local/bin/glass-settings"
-    sed "s|^Exec=.*|Exec=$HOME/.local/bin/glass-settings|" app/glass-settings.desktop \
-        > "$HOME/.local/share/applications/glass-settings.desktop"
-    echo "installed Glass Settings app (find it in your app menu)"
+    # where the in-app "Get widgets" page downloads updates from
+    branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)"
+    printf '{"repo": "Fenr1rka27/Glass-dashboard", "branch": "%s"}\n' "$branch" > "$share/source.json"
+    printf '#!/bin/sh\nexec python3 "%s/glass_widgets.py" "$@"\n' "$share" > "$HOME/.local/bin/glass-widgets"
+    chmod +x "$HOME/.local/bin/glass-widgets"
+    ln -sf "$HOME/.local/bin/glass-widgets" "$HOME/.local/bin/glass-settings"   # old name still works
+    sed "s|^Exec=.*|Exec=$HOME/.local/bin/glass-widgets|" app/glass-widgets.desktop \
+        > "$HOME/.local/share/applications/glass-widgets.desktop"
+    # clean up the old app name
+    rm -rf "$HOME/.local/share/glass-settings" "$HOME/.local/share/applications/glass-settings.desktop"
+    echo "installed Glass Widgets app (find it in your app menu)"
     if ! python3 -c "import PySide6" 2>/dev/null; then
         echo "  -> it needs PySide6:  sudo pacman -S --needed pyside6"
     fi

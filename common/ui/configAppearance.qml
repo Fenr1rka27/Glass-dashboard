@@ -26,7 +26,7 @@ KCM.SimpleKCM {
     property var work: Themes.preset("icy")
     property bool showAdvanced: false
     property string status: ""
-    // set by the Glass Settings app: edits the shared theme only, saved via `writer`
+    // set by the Glass Widgets app: edits the shared theme only, saved via `writer`
     property bool globalMode: false
     property var writer: null
 

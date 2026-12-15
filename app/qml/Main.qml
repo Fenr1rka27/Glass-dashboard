@@ -6,7 +6,7 @@ import org.kde.kirigami as Kirigami
 Kirigami.ApplicationWindow {
     id: win
 
-    title: "Glass Settings"
+    title: "Glass Widgets"
     width: Kirigami.Units.gridUnit * 60
     height: Kirigami.Units.gridUnit * 42
     minimumWidth: Kirigami.Units.gridUnit * 36
@@ -50,9 +50,24 @@ Kirigami.ApplicationWindow {
             });
         } else if (name === "animations") {
             pageStack.push(Qt.resolvedUrl("AnimationsPage.qml"));
+        } else if (name === "store") {
+            pageStack.push(Qt.resolvedUrl("StorePage.qml"));
+        } else if (name === "icons") {
+            pageStack.push(Qt.resolvedUrl("IconsPage.qml"));
+        } else if (name === "terminal") {
+            pageStack.push(Qt.resolvedUrl("TerminalPage.qml"));
         } else if (name === "backup") {
             pageStack.push(Qt.resolvedUrl("BackupPage.qml"));
         }
+    }
+    // KDE Store (KNewStuff) for widgets, icons, colour schemes…
+    function openStore(configFile, label) {
+        const c = Qt.createComponent(Qt.resolvedUrl("KdeStore.qml"));
+        if (c.status === Component.Error) {
+            showPassiveNotification("The KDE Store browser needs KNewStuff: sudo pacman -S --needed knewstuff", "long");
+            return;
+        }
+        pageStack.push(c, { configFile: configFile, label: label });
     }
     function openWidget(instance) {
         const pkg = packageFor(instance.type);
@@ -72,7 +87,7 @@ Kirigami.ApplicationWindow {
     }
 
     globalDrawer: Kirigami.GlobalDrawer {
-        title: "Glass Settings"
+        title: "Glass Widgets"
         titleIcon: "preferences-desktop-theme-global"
         modal: !win.wideScreen
         width: Kirigami.Units.gridUnit * 13
@@ -83,6 +98,13 @@ Kirigami.ApplicationWindow {
                 checkable: true
                 checked: win.section === "widgets"
                 onTriggered: win.showSection("widgets")
+            },
+            Kirigami.Action {
+                text: "Get widgets"
+                icon.name: "get-hot-new-stuff"
+                checkable: true
+                checked: win.section === "store"
+                onTriggered: win.showSection("store")
             },
             Kirigami.Action {
                 text: "Theme"
@@ -97,6 +119,20 @@ Kirigami.ApplicationWindow {
                 checkable: true
                 checked: win.section === "animations"
                 onTriggered: win.showSection("animations")
+            },
+            Kirigami.Action {
+                text: "Icons"
+                icon.name: "preferences-desktop-icons"
+                checkable: true
+                checked: win.section === "icons"
+                onTriggered: win.showSection("icons")
+            },
+            Kirigami.Action {
+                text: "Terminal"
+                icon.name: "utilities-terminal"
+                checkable: true
+                checked: win.section === "terminal"
+                onTriggered: win.showSection("terminal")
             },
             Kirigami.Action {
                 text: "Backup & restore"

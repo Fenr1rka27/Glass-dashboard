@@ -16,7 +16,7 @@ Kirigami.ScrollablePage {
         id: saveDialog
         title: "Save backup"
         fileMode: FileDialog.SaveFile
-        nameFilters: ["Glass Settings backup (*.json)"]
+        nameFilters: ["Glass Widgets backup (*.json)"]
         defaultSuffix: "json"
         currentFile: "file://" + StandardPaths.writableLocation(StandardPaths.HomeLocation) + "/glass-widgets-backup.json"
         onAccepted: page.status = backend.backup(selectedFile.toString())
@@ -25,7 +25,7 @@ Kirigami.ScrollablePage {
         id: openDialog
         title: "Restore backup"
         fileMode: FileDialog.OpenFile
-        nameFilters: ["Glass Settings backup (*.json)", "All files (*)"]
+        nameFilters: ["Glass Widgets backup (*.json)", "All files (*)"]
         onAccepted: {
             page.status = backend.restore(openDialog.selectedFile.toString());
             win.refresh();

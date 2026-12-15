@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Glass Widgets
+GenericName=Desktop customization
+Comment=Widgets, themes, animations, icons and terminal for your Glass desktop
+Exec=glass-widgets
+Icon=preferences-desktop-theme-global
+Categories=Settings;DesktopSettings;Qt;KDE;
+Keywords=widgets;theme;dock;icy;glass;animations;icons;terminal;konsole;store;
+StartupWMClass=glass-widgets

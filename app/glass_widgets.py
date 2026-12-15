@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Glass Settings: one place to configure every Icy / Glass widget.
+"""Glass Widgets: one place to configure every Icy / Glass widget.
 
 The UI is QML (Kirigami). This file is the backend:
   * finds the installed widget packages and their config schemas (main.xml)
@@ -8,16 +8,22 @@ The UI is QML (Kirigami). This file is the backend:
   * reads/writes the shared files in ~/.config/glass-widgets (theme, animations)
   * backs up / restores the whole setup to one JSON file
 """
+import configparser
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
+import threading
+import urllib.request
+import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
 from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
-from PySide6.QtGui import QGuiApplication, QIcon
+from PySide6.QtGui import QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 
 APP_DIR = Path(__file__).resolve().parent
@@ -382,6 +388,343 @@ for (var i = 0; i < cs.length; i++) { var w = cs[i].widgetById(%d); if (w) { w.s
         msg.setArguments([3, 0])
         QDBusConnection.sessionBus().send(msg)
 
+
+    # =========================================================================
+    # Get widgets: our collection from GitHub
+    # =========================================================================
+    collectionReady = Signal("QVariantList")
+    installFinished = Signal(bool, str)
+
+    def _source(self):
+        try:
+            return json.loads((APP_DIR / "source.json").read_text())
+        except (OSError, ValueError):
+            return {"repo": "Fenr1rka27/Glass-dashboard", "branch": "main"}
+
+    @staticmethod
+    def _http(url, timeout=20):
+        req = urllib.request.Request(url, headers={"User-Agent": "glass-widgets-app"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+
+    @Slot(result=str)
+    def sourceLabel(self):
+        src = self._source()
+        return f"{src['repo']} ({src['branch']})"
+
+    @Slot()
+    def fetchCollection(self):
+        threading.Thread(target=self._fetch_collection, daemon=True).start()
+
+    def _fetch_collection(self):
+        src = self._source()
+        repo, branch = src["repo"], src["branch"]
+        installed = {pid: kp.get("Version", "") for pid, (_, kp) in self._packages().items()}
+        out = []
+        try:
+            listing = json.loads(self._http(f"https://api.github.com/repos/{repo}/contents/widgets?ref={branch}"))
+            for entry in listing:
+                if entry.get("type") != "dir":
+                    continue
+                folder = entry["name"]
+                try:
+                    meta = json.loads(self._http(
+                        f"https://raw.githubusercontent.com/{repo}/{branch}/widgets/{folder}/metadata.json"))
+                except (OSError, ValueError):
+                    continue
+                kp = meta.get("KPlugin", {})
+                pid = kp.get("Id", folder)
+                out.append({"folder": folder, "id": pid, "name": kp.get("Name", folder),
+                            "description": kp.get("Description", ""), "icon": kp.get("Icon", "plasma"),
+                            "remoteVersion": kp.get("Version", ""), "installedVersion": installed.get(pid, "")})
+        except (OSError, ValueError) as ex:
+            self.error.emit(f"Couldn't reach GitHub: {ex}")
+        self.collectionReady.emit(out)
+
+    @Slot("QVariantList")
+    def installFromCollection(self, folders):
+        threading.Thread(target=self._install_collection, args=([str(f) for f in folders],), daemon=True).start()
+
+    def _install_collection(self, folders):
+        src = self._source()
+        url = f"https://codeload.github.com/{src['repo']}/zip/refs/heads/{src['branch']}"
+        try:
+            with tempfile.TemporaryDirectory(prefix="glass-widgets-") as tmp:
+                archive = Path(tmp) / "src.zip"
+                archive.write_bytes(self._http(url, timeout=120))
+                root = Path(tmp) / "src"
+                with zipfile.ZipFile(archive) as z:
+                    for name in z.namelist():      # refuse paths that escape the folder
+                        target = (root / name).resolve()
+                        if not str(target).startswith(str(root.resolve())):
+                            raise ValueError("unsafe path in download: " + name)
+                    z.extractall(root)
+                repo_dir = next(p for p in root.iterdir() if p.is_dir())
+                subprocess.run([sys.executable, "-I", str(repo_dir / "build.py"), *folders],
+                               cwd=repo_dir, check=True, capture_output=True, text=True, timeout=120)
+                listed = subprocess.run(["kpackagetool6", "-t", "Plasma/Applet", "-l"],
+                                        capture_output=True, text=True).stdout.split()
+                done = []
+                for folder in folders:
+                    stage = repo_dir / "build" / "stage" / folder
+                    pid = json.loads((stage / "metadata.json").read_text())["KPlugin"]["Id"]
+                    mode = "-u" if pid in listed else "-i"
+                    subprocess.run(["kpackagetool6", "-t", "Plasma/Applet", mode, str(stage)],
+                                   check=True, capture_output=True, text=True, timeout=60)
+                    done.append(folder)
+            self._schemas.clear()
+            self.installFinished.emit(True, "Installed " + ", ".join(done) +
+                                      ". Restart Plasma if a widget was updated.")
+        except (OSError, ValueError, StopIteration, subprocess.SubprocessError) as ex:
+            detail = getattr(ex, "stderr", "") or str(ex)
+            self.installFinished.emit(False, f"Install failed: {detail.strip()[:300]}")
+
+    # =========================================================================
+    # Icon themes
+    # =========================================================================
+    ICON_DIRS = [Path.home() / ".local/share/icons", Path.home() / ".icons", Path("/usr/share/icons")]
+    PREVIEW_ICONS = ["folder", "user-home", "utilities-terminal", "internet-web-browser",
+                     "preferences-system", "multimedia-audio-player", "accessories-text-editor", "user-trash"]
+
+    def _ini(self, path):
+        cp = configparser.ConfigParser(interpolation=None, strict=False)
+        cp.optionxform = str
+        try:
+            cp.read(path, encoding="utf-8")
+        except (configparser.Error, UnicodeDecodeError):
+            pass
+        return cp
+
+    def _theme_preview(self, theme_dir, cp):
+        dirs = [d.strip() for d in cp.get("Icon Theme", "Directories", fallback="").split(",") if d.strip()]
+        dirs += [d.strip() for d in cp.get("Icon Theme", "ScaledDirectories", fallback="").split(",") if d.strip()]
+
+        def rank(d):
+            size = cp.get(d, "Size", fallback="0")
+            kind = cp.get(d, "Type", fallback="")
+            try:
+                size = int(size)
+            except ValueError:
+                size = 0
+            return (0 if kind == "Scalable" else 1, abs(size - 48), "@" in d)
+        dirs.sort(key=rank)
+        urls = []
+        for name in self.PREVIEW_ICONS:
+            for d in dirs:
+                hit = next((theme_dir / d / (name + ext) for ext in (".svg", ".png")
+                            if (theme_dir / d / (name + ext)).is_file()), None)
+                if hit:
+                    urls.append(QUrl.fromLocalFile(str(hit)).toString())
+                    break
+        return urls
+
+    @Slot(result="QVariantList")
+    def iconThemes(self):
+        current = self._kread("kdeglobals", "Icons", "Theme", "breeze")
+        seen, out = set(), []
+        for base in self.ICON_DIRS:
+            if not base.is_dir():
+                continue
+            for d in sorted(base.iterdir()):
+                index = d / "index.theme"
+                if d.name in seen or d.name in ("hicolor", "default", "locolor") or not index.is_file():
+                    continue
+                cp = self._ini(index)
+                if not cp.has_section("Icon Theme") or cp.get("Icon Theme", "Hidden", fallback="false") == "true":
+                    continue
+                if not cp.get("Icon Theme", "Directories", fallback="").strip():
+                    continue      # cursor-only themes
+                seen.add(d.name)
+                out.append({"id": d.name, "name": cp.get("Icon Theme", "Name", fallback=d.name),
+                            "comment": cp.get("Icon Theme", "Comment", fallback=""),
+                            "current": d.name == current, "user": str(base).startswith(str(Path.home())),
+                            "preview": self._theme_preview(d, cp)})
+        out.sort(key=lambda t: (not t["current"], t["name"].lower()))
+        return out
+
+    @Slot(str, result=bool)
+    def applyIconTheme(self, theme_id):
+        for tool in ("plasma-changeicons", "/usr/lib/plasma-changeicons", "/usr/libexec/plasma-changeicons"):
+            exe = shutil.which(tool) or (tool if os.path.isfile(tool) else None)
+            if exe:
+                if subprocess.run([exe, theme_id], capture_output=True, timeout=30).returncode == 0:
+                    return True
+        try:   # fallback: write the setting and tell apps
+            self._kwrite("kdeglobals", "Icons", "Theme", theme_id)
+            for group in range(6):
+                msg = QDBusMessage.createSignal("/KIconLoader", "org.kde.KIconLoader", "iconChanged")
+                msg.setArguments([group])
+                QDBusConnection.sessionBus().send(msg)
+            return True
+        except (OSError, subprocess.SubprocessError) as ex:
+            self.error.emit(f"Could not change icons: {ex}")
+            return False
+
+    # =========================================================================
+    # Terminal (Konsole)
+    # =========================================================================
+    KONSOLE_USER = Path.home() / ".local/share/konsole"
+    KONSOLE_DIRS = [Path.home() / ".local/share/konsole", Path("/usr/share/konsole")]
+
+    def _write_ini(self, cp, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(path.suffix + ".tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            cp.write(f, space_around_delimiters=False)
+        os.replace(tmp, path)
+
+    @staticmethod
+    def _rgb(value):
+        try:
+            r, g, b = [int(float(x)) for x in str(value).split(",")[:3]]
+            return "#%02x%02x%02x" % (r, g, b)
+        except ValueError:
+            return "#000000"
+
+    @Slot(result="QVariantList")
+    def colorSchemes(self):
+        seen, out = set(), []
+        for base in self.KONSOLE_DIRS:
+            if not base.is_dir():
+                continue
+            for f in sorted(base.glob("*.colorscheme")):
+                if f.stem in seen:
+                    continue
+                seen.add(f.stem)
+                cp = self._ini(f)
+                swatch = [self._rgb(cp.get("Color%d" % i, "Color", fallback="0,0,0")) for i in range(1, 7)]
+                out.append({"id": f.stem, "name": cp.get("General", "Description", fallback=f.stem),
+                            "background": self._rgb(cp.get("Background", "Color", fallback="0,0,0")),
+                            "foreground": self._rgb(cp.get("Foreground", "Color", fallback="255,255,255")),
+                            "swatch": swatch,
+                            "opacity": float(cp.get("General", "Opacity", fallback="1") or 1),
+                            "blur": cp.get("General", "Blur", fallback="false") == "true",
+                            "user": base == self.KONSOLE_USER})
+        out.sort(key=lambda x: x["name"].lower())
+        return out
+
+    @Slot(result="QVariantList")
+    def monospaceFonts(self):
+        return sorted({f for f in QFontDatabase.families() if QFontDatabase.isFixedPitch(f)})
+
+    def _profile_path(self, name):
+        return self.KONSOLE_USER / (name + ".profile")
+
+    @Slot(result="QVariantMap")
+    def terminalSettings(self):
+        """Settings of the 'Glass' Konsole profile (created on first save)."""
+        cp = self._ini(self._profile_path("Glass"))
+        font = cp.get("Appearance", "Font", fallback="").split(",")
+        default_profile = self._kread("konsolerc", "Desktop Entry", "DefaultProfile", "")
+        return {
+            "exists": self._profile_path("Glass").is_file(),
+            "isDefault": default_profile == "Glass.profile",
+            "colorScheme": cp.get("Appearance", "ColorScheme", fallback="GlassTheme"),
+            "fontFamily": font[0] if font and font[0] else "Hack",
+            "fontSize": float(font[1]) if len(font) > 1 and font[1] else 11.0,
+            "lineSpacing": int(cp.get("Appearance", "LineSpacing", fallback="0") or 0),
+            "margin": int(cp.get("General", "TerminalMargin", fallback="12") or 12),
+            "center": cp.get("General", "TerminalCenter", fallback="false") == "true",
+            "cursorShape": int(cp.get("Cursor Options", "CursorShape", fallback="1") or 0),
+            "blinking": cp.get("Terminal Features", "BlinkingCursorEnabled", fallback="true") == "true",
+            "scrollbar": int(cp.get("Scrolling", "ScrollBarPosition", fallback="2") or 0),
+        }
+
+    @Slot("QVariantMap", result=bool)
+    def saveTerminalSettings(self, s):
+        path = self._profile_path("Glass")
+        cp = self._ini(path)
+        for sec in ("General", "Appearance", "Cursor Options", "Terminal Features", "Scrolling"):
+            if not cp.has_section(sec):
+                cp.add_section(sec)
+        cp.set("General", "Name", "Glass")
+        cp.set("General", "Parent", "FALLBACK/")
+        cp.set("General", "TerminalMargin", str(int(s.get("margin", 12))))
+        cp.set("General", "TerminalCenter", "true" if s.get("center") else "false")
+        cp.set("Appearance", "ColorScheme", str(s.get("colorScheme", "GlassTheme")))
+        family = str(s.get("fontFamily", "Hack")).replace(",", " ")
+        size = float(s.get("fontSize", 11))
+        cp.set("Appearance", "Font", f"{family},{size:g},-1,5,400,0,0,0,0,0,0,0,0,0,0,1")
+        cp.set("Appearance", "LineSpacing", str(int(s.get("lineSpacing", 0))))
+        cp.set("Cursor Options", "CursorShape", str(int(s.get("cursorShape", 1))))
+        cp.set("Terminal Features", "BlinkingCursorEnabled", "true" if s.get("blinking") else "false")
+        cp.set("Scrolling", "ScrollBarPosition", str(int(s.get("scrollbar", 2))))
+        try:
+            self._write_ini(cp, path)
+            return True
+        except OSError as ex:
+            self.error.emit(f"Could not save the terminal profile: {ex}")
+            return False
+
+    @Slot(result=bool)
+    def makeGlassProfileDefault(self):
+        try:
+            self._kwrite("konsolerc", "Desktop Entry", "DefaultProfile", "Glass.profile")
+        except (OSError, subprocess.SubprocessError) as ex:
+            self.error.emit(f"Could not set the default profile: {ex}")
+            return False
+        bus = QDBusConnection.sessionBus()
+        for svc in bus.interface().registeredServiceNames().value() or []:
+            if svc.startswith("org.kde.konsole"):
+                for w in range(1, 10):
+                    QDBusInterface(svc, f"/Windows/{w}", "org.kde.konsole.Window", bus).call(
+                        "setDefaultProfile", "Glass")
+        return True
+
+    @Slot()
+    def launchKonsole(self):
+        subprocess.Popen(["konsole", "--profile", "Glass"], start_new_session=True)
+
+    @Slot(str, float, bool, result=bool)
+    def setSchemeOpacity(self, scheme_id, opacity, blur):
+        """Opacity/blur live in the colour scheme; edit a user copy (system files stay untouched)."""
+        user = self.KONSOLE_USER / (scheme_id + ".colorscheme")
+        if not user.is_file():
+            src = next((d / (scheme_id + ".colorscheme") for d in self.KONSOLE_DIRS
+                        if (d / (scheme_id + ".colorscheme")).is_file()), None)
+            if not src:
+                return False
+            user.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(src, user)
+        cp = self._ini(user)
+        if not cp.has_section("General"):
+            cp.add_section("General")
+        cp.set("General", "Opacity", "%.2f" % max(0.0, min(1.0, opacity)))
+        cp.set("General", "Blur", "true" if blur else "false")
+        try:
+            self._write_ini(cp, user)
+            return True
+        except OSError as ex:
+            self.error.emit(f"Could not save opacity: {ex}")
+            return False
+
+    @Slot("QVariantMap", float, bool, result=bool)
+    def writeGlassScheme(self, colors, opacity, blur):
+        """Generate GlassTheme.colorscheme from colours picked in QML (all "#rrggbb")."""
+        def rgb(h):
+            h = str(h).lstrip("#")[-6:]
+            return "%d,%d,%d" % (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+        cp = configparser.ConfigParser(interpolation=None)
+        cp.optionxform = str
+        cp["General"] = {"Description": "Glass (from your theme)", "Opacity": "%.2f" % opacity,
+                         "Blur": "true" if blur else "false", "Wallpaper": ""}
+        cp["Background"] = {"Color": rgb(colors["background"])}
+        cp["BackgroundIntense"] = {"Color": rgb(colors["background"])}
+        cp["BackgroundFaint"] = {"Color": rgb(colors["background"])}
+        cp["Foreground"] = {"Color": rgb(colors["foreground"])}
+        cp["ForegroundIntense"] = {"Color": rgb(colors["foreground"]), "Bold": "true"}
+        cp["ForegroundFaint"] = {"Color": rgb(colors["faint"])}
+        for i in range(8):
+            cp[f"Color{i}"] = {"Color": rgb(colors["ansi"][i])}
+            cp[f"Color{i}Intense"] = {"Color": rgb(colors["ansiBright"][i])}
+            cp[f"Color{i}Faint"] = {"Color": rgb(colors["ansi"][i])}
+        try:
+            self._write_ini(cp, self.KONSOLE_USER / "GlassTheme.colorscheme")
+            return True
+        except (OSError, KeyError, ValueError) as ex:
+            self.error.emit(f"Could not write the Glass colour scheme: {ex}")
+            return False
+
     # ---- shared files -----------------------------------------------------
     @Slot(str, result=str)
     def readShared(self, name):
@@ -449,7 +792,7 @@ for (var i = 0; i < cs.length; i++) { var w = cs[i].widgetById(%d); if (w) { w.s
             data = json.loads(Path(path).read_text())
             assert data.get("format") == "glass-widgets-backup"
         except (OSError, ValueError, AssertionError):
-            return "That file isn't a Glass Settings backup."
+            return "That file isn't a Glass Widgets backup."
         for name, key in (("theme.json", "theme"), ("animations.json", "animations")):
             if data.get(key):
                 self.writeShared(name, data[key])
@@ -498,9 +841,9 @@ def ensure_common():
 def main():
     ensure_common()
     app = QGuiApplication(sys.argv)
-    app.setApplicationName("glass-settings")
-    app.setApplicationDisplayName("Glass Settings")
-    app.setDesktopFileName("glass-settings")
+    app.setApplicationName("glass-widgets")
+    app.setApplicationDisplayName("Glass Widgets")
+    app.setDesktopFileName("glass-widgets")
     app.setWindowIcon(QIcon.fromTheme("preferences-desktop-theme-global"))
     os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "org.kde.desktop")
 
