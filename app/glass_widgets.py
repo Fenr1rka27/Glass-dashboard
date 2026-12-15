@@ -21,6 +21,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import terminal_style as ts  # lives next to this file
 from PySide6.QtCore import QObject, QUrl, Signal, Slot
 from PySide6.QtDBus import QDBusConnection, QDBusInterface, QDBusMessage
 from PySide6.QtGui import QFontDatabase, QGuiApplication, QIcon
@@ -610,56 +611,65 @@ for (var i = 0; i < cs.length; i++) { var w = cs[i].widgetById(%d); if (w) { w.s
     def _profile_path(self, name):
         return self.KONSOLE_USER / (name + ".profile")
 
+    # Settings live in ~/.config/glass-widgets/terminal.json and are written to
+    # Konsole, kitty, Starship and fastfetch by terminal_style.py.
     @Slot(result="QVariantMap")
     def terminalSettings(self):
-        """Settings of the 'Glass' Konsole profile (created on first save)."""
-        cp = self._ini(self._profile_path("Glass"))
-        font = cp.get("Appearance", "Font", fallback="").split(",")
+        s = ts.load_settings()
+        s["fontFamily"] = ts.pick_font(s)
         default_profile = self._kread("konsolerc", "Desktop Entry", "DefaultProfile", "")
-        return {
+        s.update({
             "exists": self._profile_path("Glass").is_file(),
             "isDefault": default_profile == "Glass.profile",
-            "colorScheme": cp.get("Appearance", "ColorScheme", fallback="GlassTheme"),
-            "fontFamily": font[0] if font and font[0] else "Hack",
-            "fontSize": float(font[1]) if len(font) > 1 and font[1] else 11.0,
-            "lineSpacing": int(cp.get("Appearance", "LineSpacing", fallback="0") or 0),
-            "margin": int(cp.get("General", "TerminalMargin", fallback="12") or 12),
-            "center": cp.get("General", "TerminalCenter", fallback="false") == "true",
-            "cursorShape": int(cp.get("Cursor Options", "CursorShape", fallback="1") or 0),
-            "blinking": cp.get("Terminal Features", "BlinkingCursorEnabled", fallback="true") == "true",
-            "scrollbar": int(cp.get("Scrolling", "ScrollBarPosition", fallback="2") or 0),
-        }
+            "kitty": ts.kitty_present(),
+            "konsole": bool(shutil.which("konsole")),
+            "starshipInstalled": bool(shutil.which("starship")),
+            "fastfetchInstalled": bool(shutil.which("fastfetch")),
+            "nerdFont": any(ts.font_installed(f) for f in ts.NERD_FONTS),
+        })
+        return s
+
+    def _apply_terminal(self, s, regenerate=False):
+        keep = {k: s[k] for k in ts.DEFAULTS if k in s}
+        try:
+            ts.apply(keep, regenerate_scheme=regenerate, log=lambda *_: None)
+            return True
+        except (OSError, ValueError, KeyError) as ex:
+            self.error.emit(f"Could not save the terminal settings: {ex}")
+            return False
 
     @Slot("QVariantMap", result=bool)
     def saveTerminalSettings(self, s):
-        path = self._profile_path("Glass")
-        cp = self._ini(path)
-        for sec in ("General", "Appearance", "Cursor Options", "Terminal Features", "Scrolling"):
-            if not cp.has_section(sec):
-                cp.add_section(sec)
-        cp.set("General", "Name", "Glass")
-        cp.set("General", "Parent", "FALLBACK/")
-        cp.set("General", "TerminalMargin", str(int(s.get("margin", 12))))
-        cp.set("General", "TerminalCenter", "true" if s.get("center") else "false")
-        cp.set("Appearance", "ColorScheme", str(s.get("colorScheme", "GlassTheme")))
-        family = str(s.get("fontFamily", "Hack")).replace(",", " ")
-        size = float(s.get("fontSize", 11))
-        cp.set("Appearance", "Font", f"{family},{size:g},-1,5,400,0,0,0,0,0,0,0,0,0,0,1")
-        cp.set("Appearance", "LineSpacing", str(int(s.get("lineSpacing", 0))))
-        cp.set("Cursor Options", "CursorShape", str(int(s.get("cursorShape", 1))))
-        cp.set("Terminal Features", "BlinkingCursorEnabled", "true" if s.get("blinking") else "false")
-        cp.set("Scrolling", "ScrollBarPosition", str(int(s.get("scrollbar", 2))))
+        return self._apply_terminal(s)
+
+    @Slot("QVariantMap", result=bool)
+    def generateGlassScheme(self, s):
+        """Make the Glass colour scheme from the shared theme's accent and use it."""
+        return self._apply_terminal(dict(s, colorScheme="GlassTheme"), regenerate=True)
+
+    @Slot(result=bool)
+    def setupTerminal(self):
+        """The full glass terminal in one click (same as `glass-widgets --setup-terminal`)."""
+        s = ts.load_settings()
+        s["colorScheme"] = "GlassTheme"
+        ok = self._apply_terminal(s, regenerate=True)
+        return self.makeGlassProfileDefault() and ok
+
+    @Slot(str, result=str)
+    def pixelArtUrl(self, which):
+        """Preview image for the Terminal page: "logo:<name>" or "scene:<name>"."""
+        kind, _, name = which.partition(":")
+        pal = ts.current_palette(ts.load_settings())
         try:
-            self._write_ini(cp, path)
-            return True
-        except OSError as ex:
-            self.error.emit(f"Could not save the terminal profile: {ex}")
-            return False
+            path = ts.write_logo(name, pal) if kind == "logo" else ts.write_scene(name, pal)
+        except OSError:
+            return ""
+        return QUrl.fromLocalFile(str(path)).toString()
 
     @Slot(result=bool)
     def makeGlassProfileDefault(self):
         try:
-            self._kwrite("konsolerc", "Desktop Entry", "DefaultProfile", "Glass.profile")
+            ts.make_konsole_default()
         except (OSError, subprocess.SubprocessError) as ex:
             self.error.emit(f"Could not set the default profile: {ex}")
             return False
@@ -672,58 +682,12 @@ for (var i = 0; i < cs.length; i++) { var w = cs[i].widgetById(%d); if (w) { w.s
         return True
 
     @Slot()
-    def launchKonsole(self):
-        subprocess.Popen(["konsole", "--profile", "Glass"], start_new_session=True)
-
-    @Slot(str, float, bool, result=bool)
-    def setSchemeOpacity(self, scheme_id, opacity, blur):
-        """Opacity/blur live in the colour scheme; edit a user copy (system files stay untouched)."""
-        user = self.KONSOLE_USER / (scheme_id + ".colorscheme")
-        if not user.is_file():
-            src = next((d / (scheme_id + ".colorscheme") for d in self.KONSOLE_DIRS
-                        if (d / (scheme_id + ".colorscheme")).is_file()), None)
-            if not src:
-                return False
-            user.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(src, user)
-        cp = self._ini(user)
-        if not cp.has_section("General"):
-            cp.add_section("General")
-        cp.set("General", "Opacity", "%.2f" % max(0.0, min(1.0, opacity)))
-        cp.set("General", "Blur", "true" if blur else "false")
-        try:
-            self._write_ini(cp, user)
-            return True
-        except OSError as ex:
-            self.error.emit(f"Could not save opacity: {ex}")
-            return False
-
-    @Slot("QVariantMap", float, bool, result=bool)
-    def writeGlassScheme(self, colors, opacity, blur):
-        """Generate GlassTheme.colorscheme from colours picked in QML (all "#rrggbb")."""
-        def rgb(h):
-            h = str(h).lstrip("#")[-6:]
-            return "%d,%d,%d" % (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
-        cp = configparser.ConfigParser(interpolation=None)
-        cp.optionxform = str
-        cp["General"] = {"Description": "Glass (from your theme)", "Opacity": "%.2f" % opacity,
-                         "Blur": "true" if blur else "false", "Wallpaper": ""}
-        cp["Background"] = {"Color": rgb(colors["background"])}
-        cp["BackgroundIntense"] = {"Color": rgb(colors["background"])}
-        cp["BackgroundFaint"] = {"Color": rgb(colors["background"])}
-        cp["Foreground"] = {"Color": rgb(colors["foreground"])}
-        cp["ForegroundIntense"] = {"Color": rgb(colors["foreground"]), "Bold": "true"}
-        cp["ForegroundFaint"] = {"Color": rgb(colors["faint"])}
-        for i in range(8):
-            cp[f"Color{i}"] = {"Color": rgb(colors["ansi"][i])}
-            cp[f"Color{i}Intense"] = {"Color": rgb(colors["ansiBright"][i])}
-            cp[f"Color{i}Faint"] = {"Color": rgb(colors["ansi"][i])}
-        try:
-            self._write_ini(cp, self.KONSOLE_USER / "GlassTheme.colorscheme")
-            return True
-        except (OSError, KeyError, ValueError) as ex:
-            self.error.emit(f"Could not write the Glass colour scheme: {ex}")
-            return False
+    def launchTerminal(self):
+        """Open kitty if present, else Konsole."""
+        if shutil.which("kitty"):
+            subprocess.Popen(["kitty"], start_new_session=True)
+        else:
+            subprocess.Popen(["konsole", "--profile", "Glass"], start_new_session=True)
 
     # ---- shared files -----------------------------------------------------
     @Slot(str, result=str)
@@ -839,6 +803,8 @@ def ensure_common():
 
 
 def main():
+    if "--setup-terminal" in sys.argv:
+        sys.exit(ts.setup_terminal(sys.argv[1:]))
     ensure_common()
     app = QGuiApplication(sys.argv)
     app.setApplicationName("glass-widgets")

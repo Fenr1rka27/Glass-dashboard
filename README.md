@@ -37,6 +37,19 @@ Animation settings are stored in `~/.config/glass-widgets/animations.json`. Widg
 
 They live in `kwin-effects/` as plain JavaScript KWin effects.
 
+## Glass terminal
+
+One command styles kitty and Konsole to match: see-through blurred background,
+colours from your theme, a Starship prompt, a styled fastfetch and, in kitty,
+pixel art (an ice-cat fastfetch logo and a pixel landscape behind the text).
+
+```sh
+sudo pacman -S --needed starship fastfetch ttf-jetbrains-mono-nerd
+glass-widgets --setup-terminal          # add --no-pixel to skip the pixel art
+```
+
+Fine-tune it on the app's **Terminal** page. Files it replaces are kept as `*.bak-glass`.
+
 ## Themes
 
 Every widget has a **Theme** tab:
