@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 HOME = Path.home()
@@ -85,7 +86,8 @@ def _backup_once(path):
 
 
 def _ini(path):
-    cp = configparser.ConfigParser(interpolation=None, strict=False)
+    # "=" only: KDE keys can contain ":" (e.g. "1920x1080 screen: Width")
+    cp = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",))
     cp.optionxform = str
     try:
         cp.read(path, encoding="utf-8")
@@ -271,67 +273,61 @@ def write_konsole_profile(s):
 
 
 def make_konsole_default():
-    cfg = HOME / ".config" / "konsolerc"
-    if shutil.which("kwriteconfig6"):
-        subprocess.run(["kwriteconfig6", "--file", "konsolerc", "--group", "Desktop Entry",
-                        "--key", "DefaultProfile", "Glass.profile"], check=False)
-    else:
-        cp = _ini(cfg)
-        if not cp.has_section("Desktop Entry"):
-            cp.add_section("Desktop Entry")
-        cp.set("Desktop Entry", "DefaultProfile", "Glass.profile")
-        _write_ini(cp, cfg)
+    _set_konsolerc("Desktop Entry", "DefaultProfile", "Glass.profile")
+    # Konsole can swap profiles with the light/dark system theme; use Glass for both
+    _set_konsolerc("LightDarkTheme", "LightThemeProfile", "Glass")
+    _set_konsolerc("LightDarkTheme", "DarkThemeProfile", "Glass")
+
+
+def konsole_report():
+    """One line on what Konsole will use, to spot a profile or scheme mix-up."""
+    rc = _ini(HOME / ".config" / "konsolerc")
+    prof = _ini(KONSOLE_USER / "Glass.profile")
+    scheme_id = prof.get("Appearance", "ColorScheme", fallback="?")
+    p = konsole_scheme_path(scheme_id)
+    opacity = _ini(p).get("General", "Opacity", fallback="1") if p else "missing"
+    return "default profile %s, colour scheme %s, opacity %s, sync with light/dark %s" % (
+        rc.get("Desktop Entry", "DefaultProfile", fallback="none"), scheme_id, opacity,
+        rc.get("LightDarkTheme", "SyncProfileWithSystemTheme", fallback="false"))
 
 
 # ---------------------------------------------------------------------------
 # Konsole window: menubar, toolbars, tabs, default terminal
 # ---------------------------------------------------------------------------
-XMLGUI_USER = HOME / ".local/share/kxmlgui5/konsole"
-XMLGUI_SYSTEM = Path("/usr/share/kxmlgui5/konsole")
-XML_MARK = "<!-- glass-widgets: toolbars hidden -->"
+STATE_FILE = HOME / ".local/state/konsolestaterc"   # KF6 keeps window state here
+# QMainWindow.saveState() with Konsole's two toolbars (mainToolBar, sessionToolbar)
+# hidden. Konsole restores it on start, so the toolbars stay away.
+HIDDEN_TOOLBARS_STATE = ("AAAA/wAAAAD9AAAAAAAAAMgAAABkAAAABAAAAAQAAAAIAAAACPwAAAABAAAAAgAAAAIAAAAWAG0A"
+                         "YQBpAG4AVABvAG8AbABCAGEAcgAAAAAA/////wAAAAAAAAAAAAAAHABzAGUAcwBzAGkAbwBuAFQA"
+                         "bwBvAGwAYgBhAHIAAAAAEf////8AAAAAAAAAAA==")
 
 
-def _set_konsolerc(group, key, value):
+def _set_ini(path, group, key, value):
+    """Set (value) or remove (None) one key, keeping everything else."""
     if shutil.which("kwriteconfig6"):
-        subprocess.run(["kwriteconfig6", "--file", "konsolerc", "--group", group,
-                        "--key", key, str(value)], check=False)
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        args = ["--delete"] if value is None else [str(value)]
+        subprocess.run(["kwriteconfig6", "--file", str(path), "--group", group, "--key", key, *args],
+                       check=False)
         return
-    cfg = HOME / ".config" / "konsolerc"
-    cp = _ini(cfg)
+    cp = _ini(path)
+    if value is None:
+        if cp.has_option(group, key):
+            cp.remove_option(group, key)
+            _write_ini(cp, path)
+        return
     if not cp.has_section(group):
         cp.add_section(group)
     cp.set(group, key, str(value))
-    _write_ini(cp, cfg)
+    _write_ini(cp, path)
 
 
-def _toolbars(hide):
-    """User copies of Konsole's .rc files with hidden="true" on every toolbar."""
-    changed = False
-    for name in ("konsoleui.rc", "sessionui.rc"):
-        user = XMLGUI_USER / name
-        ours = user.is_file() and XML_MARK in user.read_text(encoding="utf-8", errors="replace")
-        if not hide:
-            if ours:
-                user.unlink()
-                changed = True
-            continue
-        src = XMLGUI_SYSTEM / name
-        if not src.is_file() or (user.is_file() and not ours):
-            continue  # missing, or the user has their own customised copy
-        text = src.read_text(encoding="utf-8")
-        text = re.sub(r"<ToolBar\b(?![^>]*\bhidden=)", '<ToolBar hidden="true"', text)
-        text = text.replace("<gui", XML_MARK + "\n<gui", 1)
-        if not ours or user.read_text(encoding="utf-8") != text:
-            _atomic_write(user, text)
-            changed = True
-    if changed:
-        # the saved window layout would bring the toolbars back; Konsole rebuilds it
-        cfg = HOME / ".config" / "konsolerc"
-        cp = _ini(cfg)
-        if cp.has_option("MainWindow", "State"):
-            _backup_once(cfg)
-            cp.remove_option("MainWindow", "State")
-            _write_ini(cp, cfg)
+def _set_konsolerc(group, key, value):
+    _set_ini(HOME / ".config" / "konsolerc", group, key, value)
+
+
+def konsole_running():
+    return subprocess.run(["pgrep", "-x", "konsole"], stdout=subprocess.DEVNULL).returncode == 0
 
 
 def tab_style_sheet(pal):
@@ -362,16 +358,45 @@ QTabBar::tab:selected {{
 
 def write_konsole_window(s, pal):
     _set_konsolerc("KonsoleWindow", "ShowMenuBarByDefault", "false" if s.get("hideMenubar") else "true")
-    _set_konsolerc("MainWindow", "MenuBar", "Disabled" if s.get("hideMenubar") else "Enabled")
-    _toolbars(bool(s.get("hideToolbars")))
+    _backup_once(HOME / ".config" / "konsolerc")
+    state = HIDDEN_TOOLBARS_STATE if s.get("hideToolbars") else None
+    for path in (STATE_FILE, HOME / ".config" / "konsolerc"):
+        if path.is_file() or state:
+            _set_ini(path, "MainWindow", "State", state)
+            _set_ini(path, "MainWindow", "MenuBar", "Disabled" if s.get("hideMenubar") else "Enabled")
     _set_konsolerc("TabBar", "TabBarPosition", "Bottom" if s.get("tabsBottom") else "Top")
     if s.get("glassTabs", True):
         css = SHARED_DIR / "konsole-tabs.css"
         _atomic_write(css, tab_style_sheet(pal))
         _set_konsolerc("TabBar", "TabBarUseUserStyleSheet", "true")
-        _set_konsolerc("TabBar", "TabBarUserStyleSheet", "file://" + str(css))
+        _set_konsolerc("TabBar", "TabBarUserStyleSheetFile", "file://" + str(css))
     else:
         _set_konsolerc("TabBar", "TabBarUseUserStyleSheet", "false")
+
+
+def window_after_konsole_closes():
+    """Konsole saves its window layout when it closes and would undo ours,
+    so a running Konsole gets the window settings once its last window closes."""
+    if not konsole_running():
+        return False
+    already = subprocess.run(["pgrep", "-f", "terminal_style.py --wait-for-konsole"],
+                             stdout=subprocess.DEVNULL).returncode == 0
+    if already:
+        return True
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--wait-for-konsole"],
+                     start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
+
+
+def _wait_for_konsole():
+    import time
+    for _ in range(4 * 3600):
+        if not konsole_running():
+            s = load_settings()
+            write_konsole_window(s, current_palette(s))
+            return 0
+        time.sleep(1)
+    return 1
 
 
 def make_default_terminal():
@@ -715,12 +740,16 @@ def setup_terminal(argv=()):
     apply(s, regenerate_scheme=True)
     make_konsole_default()
     print("  ✓ Konsole opens with the Glass profile")
+    print("    (" + konsole_report() + ")")
+    if window_after_konsole_closes():
+        print("  … Konsole is open: the window changes (toolbars, tabs) apply when you close it")
     if pick_font(s) == "Hack":
         print("  ! No Nerd Font found. Icons need one:  sudo pacman -S ttf-jetbrains-mono-nerd")
-    print("Close Konsole and open it again to see it.")
+    print("Close every Konsole window, then open Konsole again.")
     return 0
 
 
 if __name__ == "__main__":
-    import sys
+    if "--wait-for-konsole" in sys.argv:
+        raise SystemExit(_wait_for_konsole())
     raise SystemExit(setup_terminal(sys.argv[1:]))

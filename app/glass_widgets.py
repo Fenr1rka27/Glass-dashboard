@@ -488,7 +488,7 @@ for (var i = 0; i < cs.length; i++) { var w = cs[i].widgetById(%d); if (w) { w.s
                      "preferences-system", "multimedia-audio-player", "accessories-text-editor", "user-trash"]
 
     def _ini(self, path):
-        cp = configparser.ConfigParser(interpolation=None, strict=False)
+        cp = configparser.ConfigParser(interpolation=None, strict=False, delimiters=("=",))
         cp.optionxform = str
         try:
             cp.read(path, encoding="utf-8")
@@ -632,6 +632,7 @@ for (var i = 0; i < cs.length; i++) { var w = cs[i].widgetById(%d); if (w) { w.s
         keep = {k: s[k] for k in ts.DEFAULTS if k in s}
         try:
             ts.apply(keep, regenerate_scheme=regenerate, log=lambda *_: None)
+            ts.window_after_konsole_closes()  # Konsole would undo window changes on close
             return True
         except (OSError, ValueError, KeyError) as ex:
             self.error.emit(f"Could not save the terminal settings: {ex}")
