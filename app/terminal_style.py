@@ -350,11 +350,15 @@ def write_kitty(s, pal):
 
     conf = KITTY_DIR / "kitty.conf"
     text = conf.read_text(encoding="utf-8") if conf.is_file() else ""
-    if "include glass.conf" not in text:
-        _backup_once(conf)
-        # last line, so the app's choices win over older themes in kitty.conf
-        _atomic_write(conf, text + ("" if text.endswith("\n") or not text else "\n")
-                      + f"include glass.conf  {MARK}\n")
+    # kitty has no trailing comments, so the marker sits on its own line.
+    # Older versions wrote "include glass.conf  # ..." on one line; drop that.
+    lines = [ln for ln in text.splitlines()
+             if not ln.strip().startswith("include glass.conf") and ln.strip() != MARK]
+    if lines[-2:] != [MARK, "include glass.conf"]:
+        if text and MARK not in text:
+            _backup_once(conf)
+        # last, so the app's choices win over older themes in kitty.conf
+        _atomic_write(conf, "\n".join(lines + [MARK, "include glass.conf"]) + "\n")
     reload_kitty()
 
 
