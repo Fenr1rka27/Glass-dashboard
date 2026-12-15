@@ -1,69 +1,56 @@
-# Glass Dashboard
+# Glass & Icy widgets for KDE Plasma 6
 
-A glassy desktop widget for KDE Plasma 6 with a clock, a music player with album art, live equalizer bars and system stats.
+A set of desktop widgets in a frosted-glass style. **Each widget is separate**, so you can install only the ones you want and place each one anywhere on the desktop.
 
-## Features
+| Widget | What it does |
+|---|---|
+| **Glass Dashboard** | Clock, music player with album art, live equalizer (cava) and system stats in one card |
+| **Icy Profile** | Your avatar, user@host, uptime, greeting, and Lock / Settings / Power buttons |
+| **Icy Calendar** | Month calendar, today highlighted, browse months |
+| **Icy Roman Clock** | Cookie-shaped analog clock with Roman numerals (I–XII or quarters) |
+| **Icy Weather** | Current weather, feels-like, humidity, wind, high/low, sunrise/sunset (Open-Meteo, no API key) |
+| **Icy World Clock** | Up to 6 cities with mini analog dials, handles daylight saving |
+| **Icy Photo Frame** | Rounded picture tile: one image or a folder slideshow with crossfade |
 
-- **Clock and date**: large and light, 12 or 24-hour.
-- **Music player**: works with any MPRIS player (Spotify, browsers, Elisa and others). Shows album art, title and artist, has play/pause/skip buttons, and the progress bar seeks when you click it.
-- **Equalizer**: live bars driven by [cava](https://github.com/karlstav/cava). They use your Plasma accent color.
-- **System stats**: CPU, NVIDIA GPU load and temperature, RAM, and usage for a disk you choose.
-- You can turn each section on or off and change their order. Add the widget more than once to put sections in different places.
-- Lots of customization: colors, sizes, fonts, neon glow and four equalizer styles.
+## Style
 
-## Requirements
+Every widget has an **Appearance** tab with:
 
-```bash
-sudo pacman -S --needed cava python-websockets qt6-websockets
-```
-
-The GPU stats need the NVIDIA driver (`nvidia-smi`). Without it they show a dash.
+- **Icy frost** (light, the default) or **Dark glass**
+- Accent color that **follows Plasma**. Set *System Settings → Colors → Accent color → From wallpaper* (or use kde-material-you-colors) and all widgets recolor to match your wallpaper. You can also pick your own color.
+- Opacity, size, corner roundness, font, shine and shadow
 
 ## Install
+
+Install everything from the repo:
 
 ```bash
 git clone https://github.com/Fenr1rka27/Glass-dashboard.git
 cd Glass-dashboard
-./install.sh
+./install.sh                 # all widgets
+./install.sh icy-clock       # or just some
 ```
 
-Then right-click the desktop, choose **Enter Edit Mode → Add Widgets**, search for **Glass Dashboard** and drag it onto the desktop.
-
-To update, run `git pull && ./install.sh`, then restart Plasma:
+Or download single `.plasmoid` files from the Releases page:
 
 ```bash
-systemctl --user restart plasma-plasmashell
+kpackagetool6 -t Plasma/Applet -i icy-clock.plasmoid
 ```
 
-To uninstall:
+Then right-click the desktop → **Enter Edit Mode → Add Widgets**, and search for **Icy** or **Glass**.
 
-```bash
-kpackagetool6 -t Plasma/Applet -r com.fenr1r.glassdash
+Glass Dashboard's equalizer needs: `sudo pacman -S --needed cava python-websockets qt6-websockets`
+
+After updating widgets, restart Plasma: `systemctl --user restart plasma-plasmashell`
+
+## Repo layout
+
 ```
-
-## Settings
-
-Right-click the widget and choose **Configure…**. There are three tabs.
-
-**General**
-- Turn each section on or off, and reorder them with the up and down arrows
-- 12 or 24-hour clock, show seconds, show date
-- The disk to monitor (default `/mnt/data`)
-
-**Appearance**
-- **Colors:** the accent and text colors follow Plasma unless you pick your own. Also glass tint, glass opacity, border, shine and shadow
-- **Sizes:** overall size, clock size, album art size and corner roundness
-- **Fonts:** text font, clock font and clock weight
-- **Glow:** neon glow with a strength slider, which you can apply to the equalizer, the clock and song title, or the card border
-
-**Equalizer**
-- Style: bars, mirrored bars, dots or wave
-- Number of bars, minimum height, gap between bars and smoothing
-- Gradient colors, which follow the accent color unless you pick your own
-
-## How the equalizer works
-
-QML can't read audio by itself. So the widget starts a small helper, `package/contents/code/cava_bridge.py`, which runs cava and streams the bar levels over a websocket on `127.0.0.1:47811`. The helper listens only on localhost. It runs cava only while the widget is connected and exits after two minutes with no widget connected.
+widgets/<name>/     one folder per widget (metadata.json + contents/)
+common/             shared icy style files, copied into each icy widget at build time
+build.py            builds build/<name>.plasmoid for every widget
+install.sh          builds, then installs or updates via kpackagetool6
+```
 
 ## License
 

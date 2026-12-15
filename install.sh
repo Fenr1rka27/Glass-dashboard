@@ -1,19 +1,31 @@
 #!/usr/bin/env bash
-# Install or update the Glass Dashboard Plasma widget.
+# Build and install (or update) every widget in this repo.
+# Usage: ./install.sh              -> all widgets
+#        ./install.sh icy-clock    -> only the named ones
 set -euo pipefail
 cd "$(dirname "$0")"
 
-ID="com.fenr1r.glassdash"
+python3 build.py "$@"
 
-if kpackagetool6 -t Plasma/Applet -l 2>/dev/null | grep -qx "$ID"; then
-    kpackagetool6 -t Plasma/Applet -u package
-    echo "Updated. Restart Plasma to load the new version:"
-    echo "  systemctl --user restart plasma-plasmashell"
-else
-    kpackagetool6 -t Plasma/Applet -i package
-    echo "Installed. Add it via: right-click desktop → Enter Edit Mode → Add Widgets → Glass Dashboard"
-fi
-
-for dep in cava python3; do
-    command -v "$dep" >/dev/null || echo "Note: '$dep' not found. Run: sudo pacman -S --needed cava python-websockets qt6-websockets"
+installed="$(kpackagetool6 -t Plasma/Applet -l 2>/dev/null || true)"
+updated=0
+for stage in build/stage/*/; do
+    name="$(basename "$stage")"
+    if [ "$#" -gt 0 ] && [[ ! " $* " =~ " $name " ]]; then
+        continue
+    fi
+    id="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["KPlugin"]["Id"])' "$stage/metadata.json")"
+    if grep -qx "$id" <<<"$installed"; then
+        kpackagetool6 -t Plasma/Applet -u "$stage" >/dev/null && echo "updated   $name"
+        updated=1
+    else
+        kpackagetool6 -t Plasma/Applet -i "$stage" >/dev/null && echo "installed $name"
+    fi
 done
+
+echo
+echo "Add them via: right-click desktop -> Enter Edit Mode -> Add Widgets (search \"Icy\" or \"Glass\")"
+if [ "$updated" = 1 ]; then
+    echo "Some widgets were updated. Restart Plasma to load them:"
+    echo "  systemctl --user restart plasma-plasmashell"
+fi

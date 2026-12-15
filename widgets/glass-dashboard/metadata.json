@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "fenr1r"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Glassy desktop dashboard: clock, music player with album art, live equalizer and system stats",
+        "Icon": "audio-volume-high",
+        "Id": "com.fenr1r.glassdash",
+        "License": "MIT",
+        "Name": "Glass Dashboard",
+        "Version": "1.2"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,7 @@
+  <group name="General">
+    <entry name="path" type="String"><default></default></entry>
+    <entry name="interval" type="Int"><default>60</default></entry>
+    <entry name="shuffle" type="Bool"><default>true</default></entry>
+    <entry name="fitMode" type="Int"><default>0</default></entry>
+    <entry name="showBorder" type="Bool"><default>true</default></entry>
+  </group>

@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "fenr1r"
+            }
+        ],
+        "Category": "Date and Time",
+        "Description": "Times around the world with mini analog dials",
+        "Icon": "clock",
+        "Id": "com.fenr1r.icy.worldclock",
+        "License": "MIT",
+        "Name": "Icy World Clock",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

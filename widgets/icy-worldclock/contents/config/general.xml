@@ -1,0 +1,5 @@
+  <group name="General">
+    <entry name="zones" type="String"><default>Tokyo=Asia/Tokyo,London=Europe/London,New York=America/New_York,Sydney=Australia/Sydney</default></entry>
+    <entry name="use24h" type="Bool"><default>true</default></entry>
+    <entry name="showDials" type="Bool"><default>true</default></entry>
+  </group>

@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "fenr1r"
+            }
+        ],
+        "Category": "System Information",
+        "Description": "Avatar, uptime and lock / settings / power buttons",
+        "Icon": "user-identity",
+        "Id": "com.fenr1r.icy.profile",
+        "License": "MIT",
+        "Name": "Icy Profile",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "fenr1r"
+            }
+        ],
+        "Category": "Environment and Weather",
+        "Description": "Current weather from Open-Meteo, no API key needed",
+        "Icon": "weather-few-clouds",
+        "Id": "com.fenr1r.icy.weather",
+        "License": "MIT",
+        "Name": "Icy Weather",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

@@ -1,0 +1,6 @@
+  <group name="General">
+    <entry name="avatarPath" type="String"><default></default></entry>
+    <entry name="showGreeting" type="Bool"><default>true</default></entry>
+    <entry name="showUptime" type="Bool"><default>true</default></entry>
+    <entry name="showSettings" type="Bool"><default>true</default></entry>
+  </group>

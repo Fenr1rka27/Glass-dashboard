@@ -1,0 +1,5 @@
+  <group name="General">
+    <entry name="firstDayMonday" type="Bool"><default>true</default></entry>
+    <entry name="tintWeekends" type="Bool"><default>true</default></entry>
+    <entry name="showOtherMonths" type="Bool"><default>true</default></entry>
+  </group>

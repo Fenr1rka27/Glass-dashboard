@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "fenr1r"
+            }
+        ],
+        "Category": "Date and Time",
+        "Description": "Cookie-shaped analog clock with Roman numerals",
+        "Icon": "chronometer",
+        "Id": "com.fenr1r.icy.clock",
+        "License": "MIT",
+        "Name": "Icy Roman Clock",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

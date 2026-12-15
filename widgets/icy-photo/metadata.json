@@ -1,0 +1,18 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "fenr1r"
+            }
+        ],
+        "Category": "Multimedia",
+        "Description": "Rounded picture tile, single image or folder slideshow",
+        "Icon": "photo",
+        "Id": "com.fenr1r.icy.photo",
+        "License": "MIT",
+        "Name": "Icy Photo Frame",
+        "Version": "1.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}
