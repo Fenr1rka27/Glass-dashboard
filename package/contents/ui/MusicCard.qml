@@ -7,6 +7,8 @@ import org.kde.plasma.private.mpris as Mpris
 Item {
     id: music
 
+    Style { id: style }
+
     implicitHeight: row.implicitHeight
 
     Mpris.Mpris2Model { id: mpris }
@@ -18,7 +20,6 @@ Item {
     readonly property real trackPosition: hasPlayer ? player.position : 0
     readonly property string title: hasPlayer && player.track ? player.track : "Nothing playing"
     readonly property string artist: hasPlayer && player.artist ? String(player.artist) : ""
-    readonly property color accent: Kirigami.Theme.highlightColor
 
     function fmt(us) {
         const s = Math.max(0, Math.floor(us / 1000000));
@@ -52,16 +53,19 @@ Item {
         property string iconName
         property bool primary: false
         property bool enabledState: true
+        property color accentColor
+        property color iconColor
+        property real unit
         signal clicked()
 
-        implicitWidth: Kirigami.Units.gridUnit * (primary ? 2.2 : 1.8)
+        implicitWidth: unit * (primary ? 2.2 : 1.8)
         implicitHeight: implicitWidth
         opacity: enabledState ? 1 : 0.35
 
         Rectangle {
             anchors.fill: parent
             radius: width / 2
-            color: btn.primary ? Kirigami.Theme.highlightColor
+            color: btn.primary ? btn.accentColor
                                : (mouse.containsMouse ? Qt.rgba(1, 1, 1, 0.14) : "transparent")
             scale: mouse.pressed ? 0.92 : 1
             Behavior on scale { NumberAnimation { duration: 90 } }
@@ -72,7 +76,7 @@ Item {
             height: width
             source: btn.iconName
             isMask: true
-            color: "white"
+            color: btn.iconColor
         }
         MouseArea {
             id: mouse
@@ -88,15 +92,15 @@ Item {
         id: row
         anchors.left: parent.left
         anchors.right: parent.right
-        spacing: Kirigami.Units.gridUnit * 0.8
+        spacing: style.unit * 0.8
 
         // --- Album art ------------------------------------------------------
         Item {
             id: artBox
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 5.5
+            Layout.preferredWidth: style.unit * 5.5 * style.artScale
             Layout.preferredHeight: Layout.preferredWidth
             Layout.alignment: Qt.AlignTop
-            readonly property real r: Kirigami.Units.gridUnit * 0.7
+            readonly property real r: Math.min(width / 2, style.cfg.cornerRadius * 0.6)
 
             Rectangle {
                 anchors.fill: parent
@@ -143,40 +147,56 @@ Item {
         // --- Title, controls, progress ---------------------------------------
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing
+            spacing: style.unit * 0.25
 
             Text {
                 Layout.fillWidth: true
                 text: music.title
-                color: "white"
+                color: style.text
                 elide: Text.ElideRight
-                font.pixelSize: Kirigami.Units.gridUnit * 1.05
+                font.family: style.font
+                font.pixelSize: style.unit * 1.05
                 font.weight: Font.DemiBold
+                layer.enabled: style.glowText
+                layer.effect: GlowEffect {
+                    glowColor: style.accent
+                    strength: style.glowStrength * 0.7
+                }
             }
             Text {
                 Layout.fillWidth: true
                 text: music.artist
                 visible: text.length > 0
-                color: "white"
+                color: style.text
                 opacity: 0.7
                 elide: Text.ElideRight
-                font.pixelSize: Kirigami.Units.gridUnit * 0.85
+                font.family: style.font
+                font.pixelSize: style.unit * 0.85
             }
 
             RowLayout {
-                spacing: Kirigami.Units.smallSpacing
+                spacing: style.unit * 0.25
                 CtlButton {
+                    unit: style.unit
+                    accentColor: style.accent
+                    iconColor: style.text
                     iconName: "media-skip-backward"
                     enabledState: music.hasPlayer && music.player.canGoPrevious
                     onClicked: music.player.Previous()
                 }
                 CtlButton {
+                    unit: style.unit
+                    accentColor: style.accent
+                    iconColor: style.text
                     primary: true
                     iconName: music.playing ? "media-playback-pause" : "media-playback-start"
                     enabledState: music.hasPlayer
                     onClicked: music.playing ? music.player.Pause() : music.player.Play()
                 }
                 CtlButton {
+                    unit: style.unit
+                    accentColor: style.accent
+                    iconColor: style.text
                     iconName: "media-skip-forward"
                     enabledState: music.hasPlayer && music.player.canGoNext
                     onClicked: music.player.Next()
@@ -188,18 +208,18 @@ Item {
                 id: progress
                 Layout.fillWidth: true
                 Layout.topMargin: 2
-                implicitHeight: 4
+                implicitHeight: Math.max(3, style.unit * 0.22)
                 visible: music.trackLength > 0
 
                 Rectangle {
                     anchors.fill: parent
-                    radius: 2
+                    radius: height / 2
                     color: Qt.rgba(1, 1, 1, 0.15)
                 }
                 Rectangle {
                     height: parent.height
-                    radius: 2
-                    color: music.accent
+                    radius: height / 2
+                    color: style.accent
                     width: parent.width * Math.max(0, Math.min(1, music.trackPosition / Math.max(1, music.trackLength)))
                     Behavior on width { NumberAnimation { duration: 900 } }
                 }
@@ -216,16 +236,18 @@ Item {
                 visible: music.trackLength > 0
                 Text {
                     text: music.fmt(music.trackPosition)
-                    color: "white"
+                    color: style.text
                     opacity: 0.6
-                    font.pixelSize: Kirigami.Units.gridUnit * 0.7
+                    font.family: style.font
+                    font.pixelSize: style.unit * 0.7
                 }
                 Item { Layout.fillWidth: true }
                 Text {
                     text: music.fmt(music.trackLength)
-                    color: "white"
+                    color: style.text
                     opacity: 0.6
-                    font.pixelSize: Kirigami.Units.gridUnit * 0.7
+                    font.family: style.font
+                    font.pixelSize: style.unit * 0.7
                 }
             }
         }

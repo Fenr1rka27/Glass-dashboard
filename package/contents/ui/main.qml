@@ -11,11 +11,42 @@ PlasmoidItem {
     preferredRepresentation: fullRepresentation
     Plasmoid.backgroundHints: PlasmaCore.Types.NoBackground
 
+    Style { id: style }
+
     readonly property var cfg: Plasmoid.configuration
 
-    // A section that loads its QML file on demand. If the file can't load
-    // (for example a missing Qt module), it shows a hint instead of breaking
-    // the whole widget.
+    readonly property var sectionFiles: ({
+        clock: "Clock.qml",
+        music: "MusicCard.qml",
+        equalizer: "Equalizer.qml",
+        stats: "StatsRow.qml"
+    })
+    readonly property var sectionHints: ({
+        clock: "",
+        music: "Music controls need Plasma's media controller (plasma-workspace).",
+        equalizer: "Equalizer needs: sudo pacman -S --needed cava python-websockets qt6-websockets",
+        stats: ""
+    })
+
+    // Sections in the user's order, without the hidden ones.
+    readonly property var visibleSections: {
+        const all = ["clock", "music", "equalizer", "stats"];
+        const order = String(cfg.sectionOrder || "").split(",")
+            .map(s => s.trim()).filter(s => all.includes(s));
+        for (const s of all)
+            if (!order.includes(s))
+                order.push(s);
+        const shown = {
+            clock: cfg.showClock,
+            music: cfg.showMusic,
+            equalizer: cfg.showEqualizer,
+            stats: cfg.showStats
+        };
+        return order.filter(s => shown[s]);
+    }
+
+    // Loads one section file. If it can't load (for example a missing Qt
+    // module), it shows a hint instead of breaking the whole widget.
     component SectionLoader: Item {
         id: section
         property alias source: loader.source
@@ -28,12 +59,11 @@ PlasmoidItem {
         Loader {
             id: loader
             anchors.fill: parent
-            active: section.visible
         }
         Text {
             id: hintText
             width: parent.width
-            visible: loader.status === Loader.Error
+            visible: loader.status === Loader.Error && section.hint.length > 0
             text: section.hint
             color: "white"
             opacity: 0.7
@@ -45,31 +75,22 @@ PlasmoidItem {
     fullRepresentation: Item {
         id: card
 
-        readonly property real pad: Kirigami.Units.gridUnit * 1.1
-        property date now: new Date()
+        readonly property real pad: style.unit * 1.1
 
-        Layout.minimumWidth: Kirigami.Units.gridUnit * 14
-        Layout.minimumHeight: Kirigami.Units.gridUnit * 4
-        Layout.preferredWidth: Kirigami.Units.gridUnit * 22
+        Layout.minimumWidth: style.unit * 12
+        Layout.minimumHeight: style.unit * 3
+        Layout.preferredWidth: style.unit * 22
         Layout.preferredHeight: content.implicitHeight + pad * 2
-
-        Timer {
-            interval: 1000
-            running: root.cfg.showClock
-            repeat: true
-            triggeredOnStart: true
-            onTriggered: card.now = new Date()
-        }
 
         // --- Glass card -------------------------------------------------
         Rectangle {
             id: glass
             anchors.fill: parent
-            radius: Kirigami.Units.gridUnit * 1.2
-            color: Qt.rgba(0.06, 0.07, 0.10, root.cfg.glassOpacity / 100)
-            border.width: 1
+            radius: root.cfg.cornerRadius
+            color: Qt.rgba(style.tint.r, style.tint.g, style.tint.b, root.cfg.glassOpacity / 100)
+            border.width: root.cfg.showBorder ? 1 : 0
             border.color: Qt.rgba(1, 1, 1, 0.14)
-            layer.enabled: true
+            layer.enabled: root.cfg.showShadow
             layer.effect: MultiEffect {
                 shadowEnabled: true
                 shadowColor: "black"
@@ -82,6 +103,7 @@ PlasmoidItem {
         Rectangle {
             anchors.fill: glass
             radius: glass.radius
+            visible: root.cfg.showSheen
             gradient: Gradient {
                 GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.10) }
                 GradientStop { position: 0.45; color: Qt.rgba(1, 1, 1, 0.0) }
@@ -91,10 +113,24 @@ PlasmoidItem {
         Rectangle {
             anchors.fill: glass
             radius: glass.radius
-            readonly property color a: Kirigami.Theme.highlightColor
+            visible: root.cfg.showSheen
             gradient: Gradient {
                 GradientStop { position: 0.6; color: "transparent" }
-                GradientStop { position: 1.0; color: Qt.rgba(parent.a.r, parent.a.g, parent.a.b, 0.12) }
+                GradientStop { position: 1.0; color: Qt.rgba(style.accent.r, style.accent.g, style.accent.b, 0.12) }
+            }
+        }
+        // Neon border glow
+        Rectangle {
+            anchors.fill: glass
+            radius: glass.radius
+            color: "transparent"
+            border.width: 1.5
+            border.color: style.accent
+            visible: style.glowBorder
+            layer.enabled: visible
+            layer.effect: GlowEffect {
+                glowColor: style.accent
+                strength: style.glowStrength
             }
         }
 
@@ -103,44 +139,17 @@ PlasmoidItem {
             id: content
             anchors.fill: parent
             anchors.margins: card.pad
-            spacing: Kirigami.Units.gridUnit * 0.9
+            spacing: style.unit * 0.9
 
-            ColumnLayout {
-                visible: root.cfg.showClock
-                spacing: 0
-                Layout.fillWidth: true
-
-                Text {
-                    text: Qt.formatTime(card.now, root.cfg.use24h ? "HH:mm" : "h:mm AP")
-                    color: "white"
-                    font.pixelSize: Kirigami.Units.gridUnit * 3.4
-                    font.weight: Font.Light
+            Repeater {
+                model: root.visibleSections
+                delegate: SectionLoader {
+                    required property string modelData
+                    source: root.sectionFiles[modelData]
+                    hint: root.sectionHints[modelData]
+                    Layout.fillHeight: modelData === "equalizer"
+                    Layout.minimumHeight: modelData === "equalizer" ? style.unit * 2 : 0
                 }
-                Text {
-                    text: Qt.formatDate(card.now, "dddd, d MMMM")
-                    color: "white"
-                    opacity: 0.75
-                    font.pixelSize: Kirigami.Units.gridUnit * 0.95
-                }
-            }
-
-            SectionLoader {
-                visible: root.cfg.showMusic
-                source: "MusicCard.qml"
-                hint: "Music controls need Plasma's media controller (plasma-workspace)."
-            }
-
-            SectionLoader {
-                visible: root.cfg.showEqualizer
-                source: "Equalizer.qml"
-                hint: "Equalizer needs: sudo pacman -S --needed cava python-websockets qt6-websockets"
-                Layout.fillHeight: true
-                Layout.minimumHeight: Kirigami.Units.gridUnit * 2.5
-            }
-
-            SectionLoader {
-                visible: root.cfg.showStats
-                source: "StatsRow.qml"
             }
         }
     }

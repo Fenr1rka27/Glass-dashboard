@@ -1,16 +1,16 @@
 import QtQuick
 import QtQuick.Layouts
-import org.kde.kirigami as Kirigami
-import org.kde.plasma.plasmoid
 import org.kde.plasma.plasma5support as P5Support
 
 // CPU, NVIDIA GPU (load + temp), RAM and disk usage, refreshed every 2 seconds.
 Item {
     id: stats
 
+    Style { id: style }
+
     implicitHeight: tiles.implicitHeight
 
-    readonly property string diskPath: String(Plasmoid.configuration.diskPath || "/").replace(/'/g, "")
+    readonly property string diskPath: String(style.cfg.diskPath || "/").replace(/'/g, "")
     readonly property string diskLabel: {
         const parts = diskPath.split("/").filter(s => s.length > 0);
         return parts.length ? parts[parts.length - 1].toUpperCase() : "ROOT";
@@ -83,15 +83,20 @@ Item {
         property real value: -1
         property string sub: ""
         property bool hot: false
+        property real unit
+        property color textColor
+        property color accentColor
+        property string fontFamily
 
-        spacing: 3
+        spacing: unit * 0.15
         Layout.fillWidth: true
 
         Text {
             text: tile.label
-            color: "white"
+            color: tile.textColor
             opacity: 0.6
-            font.pixelSize: Kirigami.Units.gridUnit * 0.65
+            font.family: tile.fontFamily
+            font.pixelSize: tile.unit * 0.65
             font.weight: Font.DemiBold
             font.letterSpacing: 1
             elide: Text.ElideRight
@@ -101,31 +106,33 @@ Item {
             spacing: 4
             Text {
                 text: tile.value < 0 ? "—" : Math.round(tile.value) + "%"
-                color: "white"
-                font.pixelSize: Kirigami.Units.gridUnit * 1.1
+                color: tile.textColor
+                font.family: tile.fontFamily
+                font.pixelSize: tile.unit * 1.1
                 font.weight: Font.Medium
             }
             Text {
                 text: tile.sub
                 visible: tile.sub.length > 0
-                color: tile.hot ? "#ff8a80" : "white"
+                color: tile.hot ? "#ff8a80" : tile.textColor
                 opacity: tile.hot ? 1 : 0.6
-                font.pixelSize: Kirigami.Units.gridUnit * 0.72
+                font.family: tile.fontFamily
+                font.pixelSize: tile.unit * 0.72
             }
         }
         Item {
             Layout.fillWidth: true
-            implicitHeight: 4
+            implicitHeight: Math.max(3, tile.unit * 0.2)
             Rectangle {
                 anchors.fill: parent
-                radius: 2
+                radius: height / 2
                 color: Qt.rgba(1, 1, 1, 0.12)
             }
             Rectangle {
                 height: parent.height
-                radius: 2
+                radius: height / 2
                 width: parent.width * Math.max(0, Math.min(1, tile.value / 100))
-                color: tile.value > 85 ? "#ff6b6b" : Kirigami.Theme.highlightColor
+                color: tile.value > 85 ? "#ff6b6b" : tile.accentColor
                 Behavior on width { NumberAnimation { duration: 400; easing.type: Easing.OutCubic } }
             }
         }
@@ -135,17 +142,30 @@ Item {
         id: tiles
         anchors.left: parent.left
         anchors.right: parent.right
-        spacing: Kirigami.Units.gridUnit * 0.8
+        spacing: style.unit * 0.8
         uniformCellSizes: true
 
-        Tile { label: "CPU"; value: stats.cpu }
         Tile {
+            unit: style.unit; textColor: style.text; accentColor: style.accent; fontFamily: style.font
+            label: "CPU"
+            value: stats.cpu
+        }
+        Tile {
+            unit: style.unit; textColor: style.text; accentColor: style.accent; fontFamily: style.font
             label: "GPU"
             value: stats.gpu
             sub: stats.gpuTemp >= 0 ? Math.round(stats.gpuTemp) + "°C" : ""
             hot: stats.gpuTemp >= 80
         }
-        Tile { label: "RAM"; value: stats.ram }
-        Tile { label: stats.diskLabel; value: stats.disk }
+        Tile {
+            unit: style.unit; textColor: style.text; accentColor: style.accent; fontFamily: style.font
+            label: "RAM"
+            value: stats.ram
+        }
+        Tile {
+            unit: style.unit; textColor: style.text; accentColor: style.accent; fontFamily: style.font
+            label: stats.diskLabel
+            value: stats.disk
+        }
     }
 }

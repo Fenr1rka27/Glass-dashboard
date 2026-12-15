@@ -8,7 +8,8 @@ A glassy desktop widget for KDE Plasma 6 with a clock, a music player with album
 - **Music player**: works with any MPRIS player (Spotify, browsers, Elisa and others). Shows album art, title and artist, has play/pause/skip buttons, and the progress bar seeks when you click it.
 - **Equalizer**: live bars driven by [cava](https://github.com/karlstav/cava). They use your Plasma accent color.
 - **System stats**: CPU, NVIDIA GPU load and temperature, RAM, and usage for a disk you choose.
-- You can turn each section on or off. Add the widget more than once to put sections in different places.
+- You can turn each section on or off and change their order. Add the widget more than once to put sections in different places.
+- Lots of customization: colors, sizes, fonts, neon glow and four equalizer styles.
 
 ## Requirements
 
@@ -42,13 +43,23 @@ kpackagetool6 -t Plasma/Applet -r com.fenr1r.glassdash
 
 ## Settings
 
-Right-click the widget and choose **Configure…** to set:
+Right-click the widget and choose **Configure…**. There are three tabs.
 
-- which sections to show
-- 12 or 24-hour clock
-- number of equalizer bars (8–64)
-- glass darkness
-- the disk to monitor (default `/mnt/data`)
+**General**
+- Turn each section on or off, and reorder them with the up and down arrows
+- 12 or 24-hour clock, show seconds, show date
+- The disk to monitor (default `/mnt/data`)
+
+**Appearance**
+- **Colors:** the accent and text colors follow Plasma unless you pick your own. Also glass tint, glass opacity, border, shine and shadow
+- **Sizes:** overall size, clock size, album art size and corner roundness
+- **Fonts:** text font, clock font and clock weight
+- **Glow:** neon glow with a strength slider, which you can apply to the equalizer, the clock and song title, or the card border
+
+**Equalizer**
+- Style: bars, mirrored bars, dots or wave
+- Number of bars, minimum height, gap between bars and smoothing
+- Gradient colors, which follow the accent color unless you pick your own
 
 ## How the equalizer works
 
