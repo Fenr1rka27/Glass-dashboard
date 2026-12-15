@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="General">
+    <entry name="showClock" type="Bool"><default>true</default></entry>
+    <entry name="showMusic" type="Bool"><default>true</default></entry>
+    <entry name="showEqualizer" type="Bool"><default>true</default></entry>
+    <entry name="showStats" type="Bool"><default>true</default></entry>
+    <entry name="use24h" type="Bool"><default>true</default></entry>
+    <entry name="barCount" type="Int"><default>32</default></entry>
+    <entry name="glassOpacity" type="Int"><default>55</default></entry>
+    <entry name="diskPath" type="String"><default>/mnt/data</default></entry>
+  </group>
+</kcfg>
