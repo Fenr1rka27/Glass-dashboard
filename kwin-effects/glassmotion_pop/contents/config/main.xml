@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0 http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+  <kcfgfile name=""/>
+  <group name="">
+    <entry name="Duration" type="UInt"><default>320</default></entry>
+    <entry name="CloseDuration" type="UInt"><default>220</default></entry>
+    <entry name="InScale" type="Double"><default>0.86</default></entry>
+    <entry name="OutScale" type="Double"><default>0.92</default></entry>
+    <entry name="Rise" type="UInt"><default>28</default></entry>
+    <entry name="Bouncy" type="Bool"><default>true</default></entry>
+    <entry name="Frost" type="Double"><default>0.25</default></entry>
+  </group>
+</kcfg>

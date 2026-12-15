@@ -12,6 +12,19 @@ Kirigami.ScrollablePage {
 
     property var a: Anims.parse(backend.readShared("animations.json"))
     property var kwin: backend.kwinState()
+    readonly property bool glassInstalled: backend.glassEffectsInstalled()
+    // cached tunables of the Glass Motion effects: id -> {key: value}
+    property var fx: ({
+        glassmotion_pop: backend.effectConfig("glassmotion_pop"),
+        glassmotion_dock: backend.effectConfig("glassmotion_dock"),
+        glassmotion_drift: backend.effectConfig("glassmotion_drift")
+    })
+    function setFx(effect, key, value) {
+        const t = JSON.parse(JSON.stringify(fx));
+        t[effect][key] = value;
+        fx = t;
+        backend.setEffectConfig(effect, key, value);
+    }
 
     // pick one effect of a group (the others are switched off); "" = none
     function chooseKwin(group, chosen) {
@@ -61,6 +74,31 @@ Kirigami.ScrollablePage {
         property string effect
         Binding on checked { value: page.kwin[effect] === true }
         onToggled: { backend.setKwinEffect(effect, checked); page.kwin = backend.kwinState(); }
+    }
+
+    component FxTune: RowLayout {
+        id: fxt
+        property string effect
+        property string key
+        property real from: 0
+        property real to: 1
+        property real step: 1
+        property var format: v => String(v)
+        QQC2.Slider {
+            id: fxs
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 12
+            from: fxt.from; to: fxt.to; stepSize: fxt.step
+            Binding on value { value: page.fx[fxt.effect][fxt.key] }
+            onMoved: fxTimer.restart()
+        }
+        Timer { id: fxTimer; interval: 250; onTriggered: page.setFx(fxt.effect, fxt.key, fxs.value) }
+        QQC2.Label { text: fxt.format(fxs.value); Layout.minimumWidth: Kirigami.Units.gridUnit * 4 }
+    }
+    component FxSwitch: QQC2.Switch {
+        property string effect
+        property string key
+        Binding on checked { value: page.fx[effect][key] === true }
+        onToggled: page.setFx(effect, key, checked)
     }
 
     component Toggle: QQC2.Switch {
@@ -247,14 +285,14 @@ Kirigami.ScrollablePage {
             }
             EffectChoice {
                 Kirigami.FormData.label: "Open / close:"
-                effects: ["scale", "glide", "fade"]
-                labels: ["Scale (pop)", "Glide (tilt in)", "Fade"]
+                effects: ["scale", "glide", "fade", "glassmotion_pop"]
+                labels: ["Scale (pop)", "Glide (tilt in)", "Fade", "✦ Icy Pop (Glass Motion)"]
             }
             EffectToggle { effect: "fallapart"; text: "Fall apart into pieces when closing" }
             EffectChoice {
                 Kirigami.FormData.label: "Minimize:"
-                effects: ["squash", "magiclamp"]
-                labels: ["Squash", "Magic lamp (genie)"]
+                effects: ["squash", "magiclamp", "glassmotion_dock"]
+                labels: ["Squash", "Magic lamp (genie)", "✦ Into the dock (Glass Motion)"]
             }
             EffectChoice {
                 Kirigami.FormData.label: "Switching desktops:"
@@ -262,10 +300,42 @@ Kirigami.ScrollablePage {
                 labels: ["Slide", "Fade"]
             }
             EffectToggle { effect: "maximize"; Kirigami.FormData.label: "Other:"; text: "Animate maximize / restore" }
-            EffectToggle { effect: "fadingpopups"; text: "Menus and tooltips fade" }
+            QQC2.Switch {
+                text: "✦ Drift: menus and tooltips fade in while drifting (Glass Motion)"
+                Binding on checked { value: page.kwin.glassmotion_drift === true }
+                onToggled: {
+                    backend.setKwinEffect("glassmotion_drift", checked);
+                    if (checked) backend.setKwinEffect("fadingpopups", false);   // they'd fight over popups
+                    page.kwin = backend.kwinState();
+                }
+            }
+            EffectToggle { effect: "fadingpopups"; enabled: !page.kwin.glassmotion_drift; text: "Menus and tooltips fade" }
             EffectToggle { effect: "slidingpopups"; text: "Panel popups slide in" }
             EffectToggle { effect: "wobblywindows"; text: "Wobbly windows while dragging" }
             EffectToggle { effect: "dialogparent"; text: "Dim the window behind a dialog" }
+
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: !page.glassInstalled
+                type: Kirigami.MessageType.Warning
+                text: "Glass Motion effects aren't installed yet. Run ./install.sh, then reopen this page."
+            }
+
+            Item {
+                visible: page.kwin.glassmotion_pop || page.kwin.glassmotion_dock || page.kwin.glassmotion_drift
+                Kirigami.FormData.isSection: true
+                Kirigami.FormData.label: "Glass Motion tuning"
+            }
+            FxTune { visible: page.kwin.glassmotion_pop === true; Kirigami.FormData.label: "Icy Pop open:"; effect: "glassmotion_pop"; key: "Duration"; from: 100; to: 900; step: 10; format: v => Math.round(v) + " ms" }
+            FxTune { visible: page.kwin.glassmotion_pop === true; Kirigami.FormData.label: "Icy Pop close:"; effect: "glassmotion_pop"; key: "CloseDuration"; from: 80; to: 700; step: 10; format: v => Math.round(v) + " ms" }
+            FxTune { visible: page.kwin.glassmotion_pop === true; Kirigami.FormData.label: "Start size:"; effect: "glassmotion_pop"; key: "InScale"; from: 0.5; to: 1; step: 0.01; format: v => Math.round(v * 100) + "%" }
+            FxTune { visible: page.kwin.glassmotion_pop === true; Kirigami.FormData.label: "Rise distance:"; effect: "glassmotion_pop"; key: "Rise"; from: 0; to: 120; step: 2; format: v => Math.round(v) + " px" }
+            FxTune { visible: page.kwin.glassmotion_pop === true; Kirigami.FormData.label: "Frost flash:"; effect: "glassmotion_pop"; key: "Frost"; from: 0; to: 0.8; step: 0.05; format: v => v <= 0 ? "off" : Math.round(v * 100) + "%" }
+            FxSwitch { visible: page.kwin.glassmotion_pop === true; effect: "glassmotion_pop"; key: "Bouncy"; text: "Overshoot (bouncy)" }
+            FxTune { visible: page.kwin.glassmotion_dock === true; Kirigami.FormData.label: "Into the dock:"; effect: "glassmotion_dock"; key: "Duration"; from: 150; to: 1000; step: 10; format: v => Math.round(v) + " ms" }
+            FxSwitch { visible: page.kwin.glassmotion_dock === true; effect: "glassmotion_dock"; key: "Bouncy"; text: "Spring back out when restored" }
+            FxTune { visible: page.kwin.glassmotion_drift === true; Kirigami.FormData.label: "Drift:"; effect: "glassmotion_drift"; key: "Duration"; from: 60; to: 500; step: 10; format: v => Math.round(v) + " ms" }
+            FxTune { visible: page.kwin.glassmotion_drift === true; Kirigami.FormData.label: "Drift distance:"; effect: "glassmotion_drift"; key: "Distance"; from: 0; to: 40; step: 1; format: v => Math.round(v) + " px" }
 
             Item { Kirigami.FormData.isSection: true; Kirigami.FormData.label: "Widgets" }
             Toggle { key: "cardIntro"; enabled: page.a.enabled; Kirigami.FormData.label: "Cards:"; text: "Fade and rise in when they appear" }

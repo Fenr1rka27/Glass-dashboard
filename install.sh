@@ -23,6 +23,20 @@ for stage in build/stage/*/; do
     fi
 done
 
+# ---- Glass Motion KWin effects ---------------------------------------------
+if [ "$#" -eq 0 ] || [[ " $* " =~ " effects " ]]; then
+    effects_installed="$(kpackagetool6 -t KWin/Effect -l 2>/dev/null || true)"
+    for dir in kwin-effects/*/; do
+        id="$(basename "$dir")"
+        if grep -qx "$id" <<<"$effects_installed"; then
+            kpackagetool6 -t KWin/Effect -u "$dir" >/dev/null && echo "updated   effect $id"
+        else
+            kpackagetool6 -t KWin/Effect -i "$dir" >/dev/null && echo "installed effect $id"
+        fi
+    done
+    echo "  -> turn them on in Glass Settings -> Animations -> Windows"
+fi
+
 # ---- Glass Settings app -------------------------------------------------
 if [ "$#" -eq 0 ] || [[ " $* " =~ " app " ]]; then
     share="$HOME/.local/share/glass-settings"

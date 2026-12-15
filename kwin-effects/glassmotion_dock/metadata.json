@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [ { "Name": "fenr1r" } ],
+        "Category": "Appearance",
+        "Description": "Minimized windows shrink and fly into their dock or taskbar icon, and spring back out",
+        "EnabledByDefault": false,
+        "Icon": "preferences-system-windows-effect",
+        "Id": "glassmotion_dock",
+        "License": "GPL",
+        "Name": "Glass Motion: Into the Dock",
+        "Version": "1.0"
+    },
+    "X-KDE-ConfigModule": "kcm_kwin4_genericscripted",
+    "X-KDE-Ordering": 60,
+    "X-KWin-Exclusive-Category": "minimize",
+    "X-Plasma-API": "javascript"
+}

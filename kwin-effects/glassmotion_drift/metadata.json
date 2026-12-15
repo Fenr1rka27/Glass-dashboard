@@ -1,0 +1,18 @@
+{
+    "KPackageStructure": "KWin/Effect",
+    "KPlugin": {
+        "Authors": [ { "Name": "fenr1r" } ],
+        "Category": "Appearance",
+        "Description": "Menus, popups and tooltips fade in while drifting a few pixels",
+        "EnabledByDefault": false,
+        "Icon": "preferences-system-windows-effect",
+        "Id": "glassmotion_drift",
+        "License": "GPL",
+        "Name": "Glass Motion: Drift",
+        "Version": "1.0"
+    },
+    "X-KDE-ConfigModule": "kcm_kwin4_genericscripted",
+    "X-KDE-Ordering": 60,
+    
+    "X-Plasma-API": "javascript"
+}

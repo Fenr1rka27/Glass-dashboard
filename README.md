@@ -24,6 +24,16 @@ One window for everything: **Glass Settings** appears in your app menu after `./
 
 Animation settings are stored in `~/.config/glass-widgets/animations.json`. Widgets pick up changes within a few seconds.
 
+## Glass Motion (custom window animations)
+
+`./install.sh` also installs three KWin effects. Turn them on in **Glass Settings → Animations → Windows**, where each one has its own tuning:
+
+- **Icy Pop:** windows rise in with a soft overshoot and a frosted flash that clears, then sink and fade out when closed.
+- **Into the dock:** minimized windows shrink and fly into their dock or taskbar icon, then spring back out when restored.
+- **Drift:** menus, popups and tooltips fade in while drifting a few pixels.
+
+They live in `kwin-effects/` as plain JavaScript KWin effects.
+
 ## Themes
 
 Every widget has a **Theme** tab:

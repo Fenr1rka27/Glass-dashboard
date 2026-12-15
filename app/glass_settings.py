@@ -274,6 +274,15 @@ for (var i = 0; i < cs.length; i++) { var w = cs[i].widgetById(%d); if (w) { w.s
         "slide": True, "fadedesktop": False,
         "maximize": True, "fadingpopups": True, "slidingpopups": True,
         "wobblywindows": False, "dialogparent": True,
+        # our own Glass Motion effects (kwin-effects/ in the repo)
+        "glassmotion_pop": False, "glassmotion_dock": False, "glassmotion_drift": False,
+    }
+    # tunables of our effects: key -> default (stored in kwinrc [Effect-<id>])
+    GLASS_EFFECT_CONFIG = {
+        "glassmotion_pop": {"Duration": 320, "CloseDuration": 220, "InScale": 0.86, "OutScale": 0.92,
+                            "Rise": 28, "Bouncy": True, "Frost": 0.25},
+        "glassmotion_dock": {"Duration": 380, "Bouncy": True},
+        "glassmotion_drift": {"Duration": 180, "Distance": 8},
     }
 
     def _kread(self, file, group, key, default=""):
@@ -325,6 +334,39 @@ for (var i = 0; i < cs.length; i++) { var w = cs[i].widgetById(%d); if (w) { w.s
             self.error.emit(f"Could not change {effect}: {ex}")
             return
         self._kwin("loadEffect" if enabled else "unloadEffect", effect)
+
+    @Slot(str, result="QVariantMap")
+    def effectConfig(self, effect):
+        out = {}
+        for key, default in self.GLASS_EFFECT_CONFIG.get(effect, {}).items():
+            raw = self._kread("kwinrc", "Effect-" + effect, key, default)
+            if isinstance(default, bool):
+                out[key] = str(raw).lower() == "true"
+            else:
+                try:
+                    out[key] = type(default)(float(raw))
+                except ValueError:
+                    out[key] = default
+        return out
+
+    @Slot(str, str, "QVariant")
+    def setEffectConfig(self, effect, key, value):
+        defaults = self.GLASS_EFFECT_CONFIG.get(effect, {})
+        if key not in defaults:
+            return
+        default = defaults[key]
+        value = bool(value) if isinstance(default, bool) else type(default)(float(value))
+        try:
+            self._kwrite("kwinrc", "Effect-" + effect, key, value)
+        except (OSError, subprocess.TimeoutExpired) as ex:
+            self.error.emit(f"Could not save {key}: {ex}")
+            return
+        self._kwin("reconfigureEffect", effect)
+
+    @Slot(result=bool)
+    def glassEffectsInstalled(self):
+        base = Path.home() / ".local/share/kwin/effects"
+        return all((base / e / "metadata.json").is_file() for e in self.GLASS_EFFECT_CONFIG)
 
     @Slot(float)
     def setWindowAnimationFactor(self, factor):
